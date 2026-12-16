@@ -303,6 +303,19 @@ body.paper .tl__target{background:#0b0a07}
 .esc__t{font-family:var(--serif);font-weight:400;font-size:34px;letter-spacing:-.03em;line-height:1.1;margin:0}
 .esc__w{margin-top:8px;font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink2)}
 .esc__side{display:flex;align-items:center;gap:8px}
+/* Quién habla en la escena (guion del equipo) */
+.esc__quien{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-top:10px}
+.esc__quien .lbl{margin-right:-2px}
+.esc__p{display:inline-flex;align-items:baseline;gap:6px;font-size:10.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--ink2)}
+.esc__p::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--yellow));flex:none;transform:translateY(-1px)}
+
+/* Guion para el cliente: la escena contada simple, como un cuento */
+.esc--cli .esc__head{grid-template-columns:auto minmax(0,1fr)}
+.cuento{display:flex;flex-direction:column;gap:14px;max-width:780px}
+.cu__acc{margin:0;font-size:15.5px;line-height:1.62;color:var(--ink2)}
+.cu__dlg{font-family:var(--serif);font-size:19.5px;line-height:1.46}
+.cu__dlg .dlg{grid-template-columns:110px minmax(0,1fr)}
+.cuento>.tag .say{font-size:14.5px}
 .esc__dur{font-family:var(--serif);font-size:21px;color:var(--ink2);white-space:nowrap}
 
 .tomas__head,.toma{display:grid;grid-template-columns:172px minmax(0,1fr) minmax(0,1.22fr);gap:24px}
@@ -335,11 +348,15 @@ body.paper .trans span{border-color:rgba(122,93,0,.4)}
 .chip__txt{display:flex;flex-direction:column;gap:1px;min-width:0;padding-top:1px}
 .chip__txt b{font-size:13px;font-weight:700;line-height:1.25}
 .chip__txt span{font-size:11.5px;color:var(--ink2);line-height:1.38}
+/* El detalle del plano va abajo, a lo ancho de la columna (no apretado al lado del dibujo) */
+.chip{flex-wrap:wrap;row-gap:6px}
+.chip__det{flex-basis:100%;font-size:11.5px;font-style:italic;color:var(--ink3);line-height:1.4}
 .chip--empty{color:var(--ink3);--pc:var(--ink4)}
 .chip--empty .chip__txt span{font-size:12px;color:var(--ink3);line-height:1.3}
 .chip--none{display:block}
 .toma__pl{display:flex;flex-direction:column;gap:12px;min-width:0}
-.toma__s{font-size:11.5px;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums}
+.toma__s{font-size:11.5px;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.toma__n{font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
 .toma__s.mano{color:var(--acc)}
 
 .firma{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap;margin-top:56px;padding-top:22px;border-top:1px solid var(--line2);font-size:12px;color:var(--ink3)}
@@ -379,8 +396,9 @@ body.paper .trans span{border-color:rgba(122,93,0,.4)}
 .rp__what .rp__paso{display:block;font-size:9.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--ink3);margin:0 0 6px}
 .rp:not(.done) .rp__what .rp__paso:first-child{color:var(--acc)}
 .rp__esc{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
-.rp__eh{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}
+.rp__eh{display:flex;gap:4px 10px;align-items:baseline;margin-bottom:8px;flex-wrap:wrap}
 .rp__eh .t{font-family:var(--serif);font-size:18px}
+.rp__tn{margin-left:auto;font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3);white-space:nowrap}
 .rp__tip{font-size:12.5px;line-height:1.5;background:rgba(255,214,0,.08);border-left:2px solid var(--yellow);padding:9px 13px;border-radius:0 10px 10px 0;margin:0 0 12px;color:var(--ink)}
 body.paper .rp__tip{background:rgba(255,214,0,.3)}
 .rp__line{padding:6px 0 6px 14px;border-left:2px solid var(--line);font-family:var(--serif);font-size:17.5px;line-height:1.45}
@@ -642,7 +660,9 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
   .cell__k{display:block;font-size:9px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px;font-family:var(--sans);font-style:normal}
   .cell.a{font-size:18px}
   .add-toma{margin-left:0}
-  .dlg{grid-template-columns:minmax(0,1fr);gap:1px}
+  .dlg,.cu__dlg .dlg{grid-template-columns:minmax(0,1fr);gap:1px}
+  .cu__acc{font-size:15px}
+  .cu__dlg{font-size:18px}
   .dlg.cont .who{display:none}
 
   .rod__nec{padding:16px 16px 10px}
@@ -716,14 +736,22 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
 .pdfmode .esc__num b{font-size:56px}
 .pdfmode .esc__t{font-size:26px}
 .pdfmode .tomas__head{break-after:avoid}
-.pdfmode .tomas__head,.pdfmode .toma{grid-template-columns:132px minmax(0,1fr) minmax(0,1.25fr);gap:18px}
+.pdfmode .tomas__head,.pdfmode .toma{grid-template-columns:150px minmax(0,1fr) minmax(0,1.25fr);gap:18px}
+.pdfmode .chip__frame{width:34px}
+.fmt-h .pdfmode .chip__frame{width:46px}
+.pdfmode .chip{gap:10px}
+.pdfmode .chip__det{font-size:10.5px}
 .pdfmode .toma{break-inside:avoid;padding:12px 0}
 .pdfmode .chip__frame,.pdfmode .rp__frame{color:#15120a}
 .pdfmode .chip__let,.pdfmode .rp__frame b{box-shadow:0 0 0 2px #fff}
 .pdfmode .chip{margin:-8px -8px -8px 0;width:calc(100% + 8px)}
 .pdfmode .cell.a{font-size:15px}
 .pdfmode .cell.v{font-size:12px}
-.pdfmode .firma{break-inside:avoid}
+.pdfmode .cuento{gap:9px;max-width:none}
+.pdfmode .cu__acc{font-size:12.5px;break-inside:avoid}
+.pdfmode .cu__dlg{font-size:15px}
+.pdfmode .cu__dlg .ln,.pdfmode .cuento>.tag{break-inside:avoid}
+.pdfmode .firma{break-inside:avoid;margin-top:34px}
 .pdfmode .pr-sec{break-before:page}
 .pdfmode .rod__nec,.pdfmode .rp{break-inside:avoid;background:transparent}
 .pdfmode .rod__lugar{break-after:avoid;break-inside:avoid}

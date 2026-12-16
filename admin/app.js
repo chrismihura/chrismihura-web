@@ -369,6 +369,8 @@ const trimGaps = h => h.replace(/^(<div class="ln-gap"><\/div>)+|(<div class="ln
 let LET = new Map(), SPK = new Map();
 const spkC = who => (SPK.get(String(who || 'Voz en off').toLowerCase()) || {}).c || 'var(--ink3)';
 
+const TAGCLI = {SFX: 'Sonido', Texto: 'En pantalla'};
+const tagN = (tag, o) => (o.cli && TAGCLI[tag]) || tag;
 function fmtAudio(text, o = {}){
   let out = '', prev = '';
   for (const l of String(text || '').split('\n').map(parseLine)) {
@@ -386,7 +388,7 @@ function fmtAudio(text, o = {}){
     prev = '';
     if (!b) continue;
     if (l.k === 'q') out += `<div class="ln dlg q"><span class="who">Pregunta</span><span class="say">${b}</span></div>`;
-    else if (l.k === 'tag') out += `<div class="ln tag"><span class="pill">${esc(l.tag)}</span><span class="say">${b}</span></div>`;
+    else if (l.k === 'tag') out += `<div class="ln tag"><span class="pill">${esc(tagN(l.tag, o))}</span><span class="say">${b}</span></div>`;
     else out += `<div class="ln txt">${b}</div>`;
   }
   return trimGaps(out);
@@ -473,7 +475,15 @@ function planoTxt(p){
   };
 }
 const IE = {INT: 'Interior', EXT: 'Exterior'}, DN = {'DÍA': 'De día', NOCHE: 'De noche'};
-const lugarOf = e => [e.lugar, IE[e.ie], DN[e.dn] && (IE[e.ie] ? DN[e.dn].toLowerCase() : DN[e.dn])].filter(Boolean).join(' · ');
+// Sin repetir: si el lugar ya dice "Interior" (o "de noche"), no se agrega otra vez
+const lugarOf = e => {
+  const out = [];
+  [e.lugar, IE[e.ie], DN[e.dn] && (IE[e.ie] ? DN[e.dn].toLowerCase() : DN[e.dn])].forEach(x => {
+    const k = normTxt(x);
+    if (k && !out.some(y => { const ky = normTxt(y); return ky.includes(k) || k.includes(ky); })) out.push(String(x).trim());
+  });
+  return out.join(' · ');
+};
 const fmtClass = f => f === '16:9' ? 'fmt-h' : (f === '1:1' || f === '4:5') ? 'fmt-s' : 'fmt-v';
 function titleMix(t){
   const w = String(t || 'Sin título').trim().split(/\s+/);
@@ -956,12 +966,12 @@ function closeBusy(){ clearInterval(BUSY_T); const b = $('#busy'); b.hidden = tr
 const SEP = '\u00a0· ';
 function chip(g, t, o = {}){
   const p = byId(g.planos, t.plano);
-  if (!p) return o.edit ? `<span class="chip chip--empty"><span class="chip__frame">${frameSVG('', g.formato)}</span><span class="chip__txt"><span>Sin plano</span></span></span>` : '<span class="chip chip--none"></span>';
+  if (!p) return o.edit || o.int ? `<span class="chip chip--empty"><span class="chip__frame">${frameSVG('', g.formato)}</span><span class="chip__txt"><span>Sin plano</span></span></span>` : '<span class="chip chip--none"></span>';
   const d = planoTxt(p);
   const l2 = [d.sop, d.mov].filter(Boolean).join(SEP) || d.nota;
   return `<span class="chip" style="--pc:${okColor(p.color)}">`
     + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let">${LET.get(p.id) || ''}</b></span>`
-    + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span></span>`;
+    + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span>${p.det && inl(p.det, o.int) ? `<span class="chip__det">${inl(p.det, o.int)}</span>` : ''}</span>`;
 }
 /* ================= Controles propios: menú desplegable y calendario =================
    El <select> o <input type="date"> de siempre queda escondido (guarda el valor y avisa los cambios
@@ -1397,23 +1407,73 @@ function transRO(t){
   if (!t || t.trans === 'corte') return '<div class="trans"></div>';
   return `<div class="trans set"><span>${esc((TRm[t.trans] || TRm.corte).n)}</span></div>`;
 }
+/* Lo que se ve y lo que se escucha, bien separado aunque el organizador haya mezclado algo
+   (sirve para los guiones viejos sin tener que organizarlos de nuevo) */
+const vaDe = t => fixVA(t.video, t.audio);
+// Quién habla en la escena, en orden de aparición
+function quienes(e, tv){
+  const out = new Map();
+  tv.forEach(va => String(va.audio || '').split('\n').map(parseLine).forEach(l => {
+    if ((l.k === 'dlg' || l.k === 'vo') && String(l.body).trim()) { const n = l.who || 'Voz en off'; if (!out.has(n.toLowerCase())) out.set(n.toLowerCase(), n); }
+  }));
+  return [...out.values()];
+}
 function escenaRead(g, e, i, o){
+  if (o.cli) return escenaCli(g, e, i, o);
   const w = lugarOf(e);
   const tag = o.edit ? 'button' : 'div';
+  const tv = e.tomas.map(vaDe), who = quienes(e, tv);
   return `<section class="esc" id="esc-${e.id}">
     <header class="esc__head">
       <div class="esc__num"><span class="lbl">Escena</span><b>${pad(i + 1)}</b></div>
-      <div class="esc__titles"><h3 class="esc__t">${esc(e.titulo) || `Escena ${i + 1}`}</h3>${w ? `<div class="esc__w">${esc(w)}</div>` : ''}</div>
+      <div class="esc__titles"><h3 class="esc__t">${esc(e.titulo) || `Escena ${i + 1}`}</h3>${w ? `<div class="esc__w">${esc(w)}</div>` : ''}${who.length ? `<div class="esc__quien"><span class="lbl">Hablan</span>${who.map(n => `<span class="esc__p" style="--c:${spkC(n)}">${esc(n)}</span>`).join('')}</div>` : ''}</div>
       <div class="esc__side"><span class="esc__dur">≈ ${fmtS(escSecs(e))}</span>${o.edit ? `<button class="tbtn" data-act="esc-edit" data-esc="${e.id}" aria-label="Editar la escena">${ico(UI.edit)}</button>` : ''}</div>
     </header>
     ${e.tomas.length ? `<div class="tomas">
       <div class="tomas__head"><span class="lbl">Plano</span><span class="lbl">Lo que se ve</span><span class="lbl">Lo que se escucha</span></div>
-      ${e.tomas.map((t, j) => `<${tag} class="toma"${o.edit ? ` data-act="toma-edit" data-esc="${e.id}" data-toma="${t.id}"` : ''}><div class="toma__pl">${chip(g, t, o)}<span class="toma__s${num(t.dur) ? ' mano' : ''}" title="${num(t.dur) ? 'Duración que pusiste vos' : 'Duración estimada'}">${num(t.dur) ? '' : '≈ '}${fmtS(tomaSecs(t))}</span></div>
-        <div class="cell v"><span class="cell__k">Se ve</span>${fmtVideo(t.video, o) || '<span class="dash">—</span>'}</div>
-        <div class="cell a"><span class="cell__k">Se escucha</span>${fmtAudio(t.audio, o) || '<span class="dash">—</span>'}</div></${tag}>${j < e.tomas.length - 1 ? transRO(t) : ''}`).join('')}
+      ${e.tomas.map((t, j) => `<${tag} class="toma"${o.edit ? ` data-act="toma-edit" data-esc="${e.id}" data-toma="${t.id}"` : ''}><div class="toma__pl">${chip(g, t, o)}<span class="toma__s${num(t.dur) ? ' mano' : ''}" title="Toma ${i + 1}.${j + 1} · ${num(t.dur) ? 'duración que pusiste vos' : 'duración estimada'}"><b class="toma__n">Toma ${i + 1}.${j + 1}</b>${num(t.dur) ? '' : '≈ '}${fmtS(tomaSecs(t))}</span></div>
+        <div class="cell v"><span class="cell__k">Se ve</span>${fmtVideo(tv[j].video, o) || '<span class="dash">—</span>'}</div>
+        <div class="cell a"><span class="cell__k">Se escucha</span>${fmtAudio(tv[j].audio, o) || '<span class="dash">—</span>'}</div></${tag}>${j < e.tomas.length - 1 ? transRO(t) : ''}`).join('')}
     </div>` : `<p class="empty">${o.edit ? 'Esta escena todavía no tiene tomas. Escribila en <b>Escribir</b> y tocá <b>Organizar</b>.' : '—'}</p>`}
     ${o.edit ? `<button class="add-toma" data-act="add-toma" data-esc="${e.id}">${ico(UI.plus)} Toma</button>` : ''}
     ${i < g.escenas.length - 1 && e.tomas.length && e.tomas[e.tomas.length - 1].trans !== 'corte' ? transRO(e.tomas[e.tomas.length - 1]) : ''}
+  </section>`;
+}
+/* ---- Guion para el cliente ----
+   La escena contada como un cuento: qué pasa y qué se dice, en orden. Sin planos, cámaras, letras
+   ni segundos (eso queda en el guion del equipo). */
+const sinPlano = s => String(s || '').replace(/^\s*plano\s+[A-Z]{1,2}\b[^:\n]*:\s*/i, '');
+function pasosCli(e){
+  if (e.tomas.length) return e.tomas.map(vaDe);
+  // Escena que todavía no se organizó: sale de lo que escribiste
+  return String(e.borrador || '').split(/\n\s*\n/).map(b => {
+    const v = [], a = [];
+    b.split('\n').forEach(l => { const d = dashLine(l), p = parseLine(d); if (['dlg', 'vo', 'q', 'tag'].includes(p.k)) a.push(d); else if (l.trim()) v.push(l); });
+    return fixVA(v.join('\n'), a.join('\n'));
+  });
+}
+function escenaCli(g, e, i, o){
+  const w = lugarOf(e), out = [];
+  let aud = [], ult = '';
+  const soltar = () => { if (aud.length) { const h = fmtAudio(aud.join('\n'), o); if (h) out.push(`<div class="cu__dlg">${h}</div>`); aud = []; } };
+  pasosCli(e).forEach(({video, audio}) => {
+    String(video || '').split('\n').forEach(raw => {
+      const l = sinPlano(raw).trim(); if (!l) return;
+      const m = l.match(/^([^:\[\]()*]{1,22}?)\s*:\s*(.*)$/), tg = m && TAGS.find(([re]) => re.test(m[1].trim()));
+      const h = inl(tg ? m[2] : l, o.int); if (!h) return;
+      const k = normTxt(l); if (k && k === ult) return;   // la misma acción en dos tomas seguidas: una sola vez
+      ult = k; soltar();
+      out.push(tg ? `<div class="ln tag"><span class="pill">${esc(tagN(tg[1], o))}</span><span class="say">${h}</span></div>` : `<p class="cu__acc">${h}</p>`);
+    });
+    String(audio || '').split('\n').forEach(l => { if (l.trim()) { aud.push(l); ult = ''; } });
+  });
+  soltar();
+  return `<section class="esc esc--cli" id="esc-${e.id}">
+    <header class="esc__head">
+      <div class="esc__num"><span class="lbl">Escena</span><b>${pad(i + 1)}</b></div>
+      <div class="esc__titles"><h3 class="esc__t">${esc(e.titulo) || `Escena ${i + 1}`}</h3>${w ? `<div class="esc__w">${esc(w)}</div>` : ''}</div>
+    </header>
+    ${out.length ? `<div class="cuento">${out.join('')}</div>` : ''}
   </section>`;
 }
 function firmaHTML(){
@@ -1425,17 +1485,17 @@ function readHTML(g, o){
     ${firmaHTML()}`;
 }
 function vGuion(g){
-  if (S.visor) return `<article class="doc doc--read">${readHTML(g, {int: S.visor.aud === 'e'})}</article>`;
+  if (S.visor) return `<article class="doc doc--read">${readHTML(g, {int: S.visor.aud === 'e', cli: S.visor.aud !== 'e'})}</article>`;
   const vacio = !nTomas(g);
   const cli = S.verCliente;
   const bar = `<div class="note-bar">
       <p>${vacio ? '<b>Todavía no hay tomas.</b> Escribí en <b>Escribir</b> y tocá <b>Organizar</b>.'
-        : cli ? '<b>Así lo ve tu cliente.</b> Tus notas [entre corchetes] no aparecen.'
+        : cli ? '<b>Así lo ve tu cliente:</b> la historia contada simple, sin planos ni cámaras. Tus notas [entre corchetes] no aparecen.'
         : '<b>Así quedó tu guion.</b> Tocá cualquier toma para cambiarla.'}</p>
       ${vacio || cli ? '' : `<button class="btn-g btn-sm" data-act="organizar-todo" title="Vuelve a ordenar todas las escenas desde lo que escribiste">${ico(UI.spark)} Organizar de nuevo</button>`}
       <label class="switch"><input type="checkbox" data-act-change="ver-cliente" ${cli ? 'checked' : ''}><span></span>Ver como el cliente</label>
     </div>`;
-  return `<article class="doc doc--read">${bar}${vacio ? '' : timelineHTML(g)}${readHTML(g, {int: !cli, edit: !cli})}</article>`;
+  return `<article class="doc doc--read">${bar}${vacio || cli ? '' : timelineHTML(g)}${readHTML(g, {int: !cli, edit: !cli, cli})}</article>`;
 }
 
 /* ---- Plan de rodaje ---- */
@@ -1469,11 +1529,11 @@ function rodGroups(g){
   return groups;
 }
 function rodPart(g, x, pt){
-  const e = pt.e;
+  const e = {tomas: pt.e.tomas.map(t => Object.assign({}, t, vaDe(t))), titulo: pt.e.titulo};
   const enEsc = new Set(e.tomas.map(t => t.plano).filter(Boolean));
   const talks = t => String(t.audio || '').split('\n').some(l => { const k = parseLine(l).k; return k === 'dlg' || k === 'q'; });
   const hasDlg = pt.tis.some(ti => talks(e.tomas[ti]));
-  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}</div>`;
+  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}<span class="rp__tn">${pt.tis.length === 1 ? 'Toma' : 'Tomas'} ${pt.tis.map(ti => `${pt.ei + 1}.${ti + 1}`).join(', ')}</span></div>`;
   if (x.p && hasDlg && enEsc.size > 1) {
     return `<div class="rp__esc">${head}<p class="rp__tip">Grabá la conversación <b>completa</b> en este plano, de principio a fin. En edición se usan las partes marcadas.</p>
       <div class="rp__script">${e.tomas.map(t => {
@@ -2044,7 +2104,10 @@ function guionPrintHTML(aud){
   const g0 = cur();
   const g = aud === 'c' && !S.visor ? normalize(forClient(g0), {visor: true}) : g0;
   prep(g);
-  const html = `${readHTML(g, {int: aud === 'e'})}${aud === 'e' ? `<section class="pr-sec">${rodajeHTML(g)}</section><section class="pr-sec">${libretosHTML(g, {all: true, int: true})}</section>` : ''}`;
+  // En el del equipo la firma va al final de todo (no sola en una hoja entre el guion y el rodaje)
+  const html = aud === 'e'
+    ? `${readHTML(g, {int: true}).replace(firmaHTML(), '')}<section class="pr-sec">${rodajeHTML(g)}</section><section class="pr-sec">${libretosHTML(g, {all: true, int: true})}</section>${firmaHTML()}`
+    : readHTML(g, {int: false, cli: true});
   prep(g0);
   return {g0, html};
 }
@@ -2090,9 +2153,10 @@ function pdfBusy(t, sub){
 }
 // Dónde se puede cortar una página: nunca por la mitad de una línea ni adentro de lo que pide no cortarse
 function pdfBreaks(root){
+  const D = root.ownerDocument, V = D.defaultView;
   const R0 = root.getBoundingClientRect().top, lines = [], blocks = [], forced = [];
   root.querySelectorAll('*').forEach(el => {
-    const cs = getComputedStyle(el); if (cs.display === 'none') return;
+    const cs = V.getComputedStyle(el); if (cs.display === 'none') return;
     const r = el.getBoundingClientRect(); if (!r.height) return;
     const t = r.top - R0, b = r.bottom - R0;
     if (cs.breakBefore === 'page' && t > 2) forced.push(t);
@@ -2101,7 +2165,7 @@ function pdfBreaks(root){
     if (cs.breakAfter === 'avoid') blocks.push([t, b + 48]);   // un título no queda solo al pie
     if (/^(img|svg|canvas)$/i.test(el.tagName)) lines.push([t, b]);
   });
-  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), rg = document.createRange();
+  const tw = D.createTreeWalker(root, NodeFilter.SHOW_TEXT), rg = D.createRange();
   for (let n; (n = tw.nextNode());) {
     if (!n.data.trim()) continue;
     rg.selectNodeContents(n);
@@ -2121,13 +2185,32 @@ function pdfCut(y0, lim, B){
   if (y - y0 < (lim - y0) * .45) y = fit(B.lines);   // algo más largo que una página: se corta entre líneas
   return y - y0 < 40 ? lim : y;
 }
+/* Las hojas se arman en un marco invisible de ancho fijo, como una pantalla de compu: así el PDF
+   sale igual desde el celular o con la ventana angosta (sin el diseño apretado del celular) */
+const PDF_VW = 1280;
+async function pdfMarco(){
+  const fr = document.createElement('iframe');
+  fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+  fr.style.cssText = `position:fixed;left:0;top:0;width:${PDF_VW}px;height:1200px;border:0;opacity:0;pointer-events:none;z-index:-1`;
+  document.body.appendChild(fr);
+  const d = fr.contentDocument;
+  const css = $$('link[rel="stylesheet"]').map(l => `<link rel="stylesheet" href="${esc(l.href)}">`).join('');
+  d.open(); d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8">${css}</head><body class="${esc(document.body.className)}"><div id="pdfw" class="pdfmode"></div></body></html>`); d.close();
+  await Promise.all([...d.querySelectorAll('link')].map(l => l.sheet ? 1 : new Promise(r => { l.onload = l.onerror = r; setTimeout(r, 8000); })));
+  return fr;
+}
+async function pdfFuentes(d){
+  if (!d.fonts) return;
+  await Promise.all(['400 16px "EB Garamond"', 'italic 400 16px "EB Garamond"', '500 16px "EB Garamond"', '400 16px Montserrat', '500 16px Montserrat', '600 16px Montserrat', '700 16px Montserrat', '800 16px Archivo']
+    .map(f => d.fonts.load(f).catch(() => {})));
+  await d.fonts.ready;
+}
 async function pdfArmar(parts){
   await pdfLibs();
-  if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const pdf = new window.jspdf.jsPDF({unit: 'pt', format: 'a4', compress: true});
   const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), k = W / A4.w;
-  let w = $('#pdfw'); if (!w) { w = document.createElement('div'); w.id = 'pdfw'; w.className = 'pdfmode'; w.setAttribute('aria-hidden', 'true'); document.body.appendChild(w); }
-  const skip = el => ['app', 'modal', 'toast', 'busy', 'print'].includes(el.id) || (el.classList && (el.classList.contains('glow') || el.classList.contains('grain')));
+  const fr = await pdfMarco(), d = fr.contentDocument, w = d.getElementById('pdfw');
+  await pdfFuentes(d);
   let n = 0;
   try {
     for (const part of parts) {
@@ -2136,6 +2219,7 @@ async function pdfArmar(parts){
         <div class="pdfwin" style="position:absolute;left:${m[3]}px;top:${m[0]}px;width:${cw}px;overflow:hidden"><div class="pdfin" style="position:relative;width:${cw}px">${part.html}</div></div></div>`;
       const page = $('.pdfpage', w), win = $('.pdfwin', w), inn = $('.pdfin', w);
       await new Promise(r => setTimeout(r, 40));   // que se acomode (con setTimeout: anda aunque la pestaña no esté al frente)
+      await pdfFuentes(d);
       const B = pdfBreaks(inn);
       let y0 = 0, pi = 0;
       // otra página solo si queda algo escrito o dibujado más abajo (no por unos píxeles de sobra)
@@ -2144,11 +2228,11 @@ async function pdfArmar(parts){
         const y1 = part.full ? Math.min(B.total, y0 + alto) : pdfCut(y0, y0 + alto, B);
         win.style.top = top + 'px'; win.style.height = (y1 - y0) + 'px'; inn.style.top = -y0 + 'px';
         const p = $('#busy-p'); if (p) p.textContent = `Página ${n + 1}…`;
-        const cv = await window.html2canvas(page, {scale: 2, backgroundColor: part.bg, useCORS: true, logging: false, ignoreElements: skip,
-          onclone: d => {
-            const ww = d.getElementById('pdfw'); if (ww) ww.style.opacity = '1';
+        const cv = await window.html2canvas(page, {scale: 2, backgroundColor: part.bg, useCORS: true, logging: false, windowWidth: PDF_VW, windowHeight: 1200,
+          onclone: cd => {
+            const ww = cd.getElementById('pdfw'); if (ww) ww.style.opacity = '1';
             // los íconos toman el color del texto que los rodea
-            d.querySelectorAll('#pdfw svg').forEach(sv => sv.setAttribute('color', d.defaultView.getComputedStyle(sv).color));
+            cd.querySelectorAll('#pdfw svg').forEach(sv => sv.setAttribute('color', cd.defaultView.getComputedStyle(sv).color));
           }});
         if (n) pdf.addPage();
         pdf.addImage(cv.toDataURL('image/jpeg', .92), 'JPEG', 0, 0, W, H, undefined, 'FAST');
@@ -2160,7 +2244,7 @@ async function pdfArmar(parts){
         y0 = y1; n++; pi++;
       }
     }
-  } finally { w.innerHTML = ''; }
+  } finally { fr.remove(); }
   return pdf;
 }
 const esTactil = () => matchMedia('(pointer: coarse)').matches;
