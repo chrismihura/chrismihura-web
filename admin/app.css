@@ -1238,7 +1238,40 @@ button.rt__in{cursor:pointer}
 .bk .pa{opacity:.6}
 .bk .s{opacity:.8}
 .bk .x{opacity:.45}
-.bk__who{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
+.bk .o{fill:currentColor;stroke:none}
+.bk .dz{opacity:.6}
+.bk .dz path,.bk .dz circle{stroke-width:2.6}
+.bk .mva{stroke:var(--acc);stroke-width:2}
+.bk__cap{margin:10px 0 0;font-family:var(--sans);font-size:11.5px;line-height:1.45;color:var(--ink2)}
+/* Chiquito (Rodaje y Escribir): las líneas no se afinan al achicarse */
+.bk--mini .bk__fr{border-radius:8px}
+.bk--mini svg *{vector-effect:non-scaling-stroke}
+.bk--mini svg{stroke-width:1}
+.bk--mini .h{stroke-width:2.4}
+.bk--mini .h2{stroke-width:2}
+.bk--mini .dz path,.bk--mini .dz circle{stroke-width:1.6}
+.bk--mini .mva{stroke-width:1.4}
+.rs__head--bk{justify-content:flex-start}
+.rs__head--bk>.bk{flex:none;width:var(--mw);margin-top:2px}
+.rs__head--bk>.rs__t{flex:1}
+.rs__head.bk-v{--mw:46px}.rs__head.bk-h{--mw:96px}.rs__head.bk-s{--mw:64px}
+/* Escribir: la columna "Imagen" al lado del texto de cada escena */
+.hoja__body{display:grid;grid-template-columns:minmax(0,1fr) 208px;column-gap:24px;align-items:start}
+.hoja__img{margin-top:10px;padding:16px 0 16px;border-top:1px solid var(--line)}
+.hoja__img .lbl{display:block;margin-bottom:10px}
+.hoja__img .bk--mini{width:var(--mw);margin-bottom:10px}
+.hoja__img.bk-v{--mw:96px}.hoja__img.bk-h{--mw:100%}.hoja__img.bk-s{--mw:132px}
+.hoja__ii{display:block;width:100%;min-height:5.4em;resize:none;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:transparent;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45;outline:none;transition:border-color .15s}
+.hoja__ii::placeholder{color:var(--ink4);opacity:1}
+.hoja__ii:focus{border-color:var(--ink3)}
+@media (max-width:899px){
+  .hoja__body{display:block}
+  .hoja__img{margin-top:0;padding-top:14px}
+  .hoja__img:has(.bk){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:start}
+  .hoja__img:has(.bk) .lbl{grid-column:1/-1}
+  .hoja__img .bk--mini{margin-bottom:0}
+  .hoja__img.bk-v{--mw:62px}.hoja__img.bk-h{--mw:118px}.hoja__img.bk-s{--mw:84px}
+}
 @media (max-width:899px){
   .esc--bk{display:block}
   .esc--bk>.bk{width:100%;margin:0 0 22px}
@@ -1246,4 +1279,5 @@ button.rt__in{cursor:pointer}
   .esc--bk.bk-s>.bk{width:min(78%,300px)}
 }
 .pdfmode .bk{--bkbg:#fff;break-inside:avoid}
+.pdfmode .bk .mva{stroke:#b8860b}
 .pdfmode mark.mw{padding:0;border-radius:0}

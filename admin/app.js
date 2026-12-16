@@ -170,7 +170,7 @@ function normalize(g, o = {}){
   });
   g.planos = (Array.isArray(g.planos) ? g.planos : []).map((p, i) =>
     Object.assign({id: uid(), color: PCOL[i % PCOL.length], enc:'', sop:'', mov:'', ang:'', det:'', lugar:''}, p));
-  g.escenas = (Array.isArray(g.escenas) ? g.escenas : []).map(e => Object.assign({id: uid(), titulo:'', lugar:'', ie:'', dn:'', borrador:'', org:''}, e, {
+  g.escenas = (Array.isArray(g.escenas) ? g.escenas : []).map(e => Object.assign({id: uid(), titulo:'', lugar:'', ie:'', dn:'', borrador:'', org:'', imagen:''}, e, {
     tomas: (Array.isArray(e.tomas) ? e.tomas : []).map(t => Object.assign({id: uid(), plano: null, video:'', audio:'', dur:'', trans:'corte'}, t))
   }));
   if (!o.visor) {
@@ -570,8 +570,9 @@ function escState(e){
   const has = e.borrador.trim();
   if (!has) return e.tomas.length ? 'ok' : 'vacia';
   if (!e.tomas.length) return 'nueva';
-  return e.org === hash(e.borrador) ? 'ok' : 'cambio';
+  return e.org === hash(e.borrador) && (e.orgImg || '') === imgH(e) ? 'ok' : 'cambio';
 }
+const imgH = e => String(e.imagen || '').trim() ? hash(e.imagen) : '';
 const pendientes = g => g.escenas.filter(e => ['nueva', 'cambio'].includes(escState(e)));
 
 /* Si cambiás una toma desde el Guion, la hoja de Escribir se reescribe para que diga lo mismo
@@ -680,7 +681,7 @@ const TPL = {
   vo:         { n:'Voz en off', d:'Un texto narrado con imágenes que lo acompañan.', ico:'arch', tipo:'Reel', esc:[''] },
 };
 function mkToma(plano = null, video = '', audio = ''){ return {id: uid(), plano, video, audio, dur:'', trans:'corte'}; }
-function mkEscena(titulo = ''){ return {id: uid(), titulo, lugar:'', ie:'', dn:'', borrador:'', org:'', tomas: []}; }
+function mkEscena(titulo = ''){ return {id: uid(), titulo, lugar:'', ie:'', dn:'', borrador:'', org:'', imagen:'', tomas: []}; }
 function mkPlano(enc = '', o = {}){ return Object.assign({id: uid(), color: '', enc, sop:'', mov:'', ang:'normal', det:'', lugar:''}, o); }
 function fromTemplate(k){
   const t = TPL[k] || TPL.blanco;
@@ -769,11 +770,12 @@ function promptFor(g, list){
   const NP = nombresPlanos(g);
   const planos = g.planos.map(p => ({id: p.id, nombre: planoLinea(NP.get(p.id)), letra: L.get(p.id), enc: p.enc, sop: p.sop, mov: p.mov, ang: p.ang, det: p.det, lugar: p.lugar}));
   const nec = NEC.map(n => `${n.n}: ${g.necesitamos[n.id].map(it => it.t).filter(Boolean).join('; ') || '—'}`).join('\n');
-  const escenas = list.map(e => `### Escena clave "${e.id}"${e.titulo ? ` — título que le puso el autor: ${e.titulo}` : ' — sin título'}${e.lugar ? ` — lugar: ${e.lugar}` : ''}\n${e.borrador.trim()}`).join('\n\n');
+  const escenas = list.map(e => `### Escena ${g.escenas.indexOf(e) + 1}, clave "${e.id}"${e.titulo ? ` — título que le puso el autor: ${e.titulo}` : ' — sin título'}${e.lugar ? ` — lugar: ${e.lugar}` : ''}`
+    + `${String(e.imagen || '').trim() ? `\nImagen (cómo quiere el autor el dibujo de esta escena; manda sobre todo lo demás): ${e.imagen.trim()}` : ''}\n${e.borrador.trim()}`).join('\n\n');
   return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, rápido y sin formato. Tu trabajo: entender la historia y ordenar ese borrador en un guion técnico de tomas, listo para grabar, sin cambiar sus ideas.
 
 Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta forma:
-{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0}}],
+{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0,"plano":"","desde":"","adelante":"","foco":"","detalle":"","mueve":"","igual":0}}],
  "planos":[{"id":"","enc":"","sop":"","mov":"","ang":"","det":"","lugar":""}],
  "necesitamos":{"personas":[],"lugares":[],"objetos":[],"vestuario":[]}}
 
@@ -810,12 +812,9 @@ Reglas:
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
 12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
-13. "boceto": un dibujo simple de cómo se ve la escena, para que el cliente la entienda de un vistazo. Usá solo estos valores:
-   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa, oficina, cocina, bar, fiesta, local, auto (adentro de un auto), estudio (fondo liso), escenario. "" si no se sabe.
-   - "cosas": hasta 4, las que más importan para entender la escena: banco, mesa, silla, sillon, cama, escritorio, barra, mostrador, puerta, ventana, auto, bici, arbol, farol, planta, tele, cuadro, lampara, heladera, estante, notebook, celular, copa, papel, regalo, microfono.
-   - "gente": las personas que se ven en la escena, hasta 5, con el MISMO nombre que usa el guion (no las voces en off ni quien pregunta), y su "pose": parado, sentado, caminando, saludando, bailando o celular (mirando el celular).
-   - "extras": cuánta gente más se ve de fondo, sin nombre (0 a 6).
-14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"?
+13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
+${BK_VALORES}
+14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"? ¿cada "boceto" tiene sentido con su escena y coincide con su plano: desde dónde está la cámara, qué tan cerca y quién está en foco?
 
 Datos del guion:
 Tipo de video: ${g.tipo}. Formato: ${g.formato} (${FMT_WORD[g.formato]}). Cliente: ${g.cliente || '—'}. Título: ${g.titulo || '—'}.
@@ -826,6 +825,63 @@ ${nec}
 
 Escenas para ordenar:
 ${escenas}`;
+}
+const BK_VALORES = `   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa, oficina, cocina, bar, fiesta, local, auto (adentro de un auto), estudio (fondo liso), escenario. "" si no se sabe.
+   - "cosas": hasta 4, las que más importan para entender lo que se ve: banco, mesa, silla, sillon, cama, escritorio, barra, mostrador, puerta, ventana, auto, bici, arbol, farol, planta, tele, cuadro, lampara, heladera, estante, notebook, celular, copa, taza (o mate), botella, plato (comida), papel, regalo, caja (un producto o un envío), bolsa, microfono.
+   - "gente": las personas que se ven, hasta 5, con el MISMO nombre que usa el guion ("" si no tienen nombre; nunca las voces en off ni quien pregunta), y su "pose": parado, sentado, caminando, saludando, bailando o celular (mirando el celular).
+   - "extras": cuánta gente más se ve de fondo, sin nombre (0 a 6).
+   - "plano" (qué tan cerca está la cámara): amplio, medio, primer (primer plano) o detalle.
+   - "desde" (dónde está la cámara): frente, perfil, hombro (sobre el hombro de alguien), atras (desde atrás) o arriba (cenital, mirando para abajo).
+   - "adelante": el nombre de quien queda cerca de la cámara, de perfil o de espaldas y desenfocado (ej.: "desde el perfil de Ana" → "Ana"). "" si no hay nadie así.
+   - "foco": el nombre de quien está en foco, si el guion lo dice o se entiende. "" si no.
+   - "detalle": si "plano" es detalle, qué cosa se ve de cerca (una de "cosas"; "puerta" es el timbre).
+   - "mueve": "" si la cámara está quieta; der o izq si se mueve de costado o acompaña a alguien; acerca o aleja si se acerca o se aleja.`;
+/* Segunda vuelta: la IA mira cada dibujo que hizo (como imagen) y corrige el que no tiene sentido */
+function promptRevision(g, items){
+  const NP = nombresPlanos(g);
+  const lista = items.map(({e}, i) => {
+    const tk = e.tomas.find(t => seGraba(byId(g.planos, t.plano))), p = tk && byId(g.planos, tk.plano);
+    const pasa = e.tomas.map(t => vaDe(t).video).filter(Boolean).join(' ').replace(/\s+/g, ' ').slice(0, 700);
+    return `### Dibujo ${i + 1} — escena ${g.escenas.indexOf(e) + 1}, clave "${e.id}"${e.titulo ? ` — ${e.titulo}` : ''}${e.lugar ? ` — lugar: ${e.lugar}` : ''}\n`
+      + (String(e.imagen || '').trim() ? `Imagen que pidió el autor: ${e.imagen.trim()}\n` : '')
+      + (camEscena(e) ? `Cámara que escribió el autor: ${camEscena(e)}\n` : '')
+      + (p ? `Plano principal: ${planoLinea(NP.get(p.id) || '')}${p.det ? ` — ${p.det}` : ''}${planoTxt(p).ang ? ` — ${planoTxt(p).ang}` : ''}\n` : '')
+      + `Lo que pasa: ${pasa || '—'}\nBoceto actual: ${JSON.stringify(e.boceto)}`;
+  }).join('\n\n');
+  return `Sos asistente de ${NOMBRE}, director audiovisual. Ya ordenaste su guion y armaste un boceto por escena: un dibujo simple de lo que ve la cámara, para que el cliente entienda la escena. Ahora revisalos. Abajo van los dibujos, en el mismo orden que esta lista. En cada dibujo, el nombre de cada persona está escrito en rojo arriba de su cabeza; la que se ve con trazo grueso y borroso está adelante, cerca de la cámara, desenfocada. Las flechas amarillas indican que la cámara se mueve.
+
+Mirá cada dibujo y comparalo con su escena: ¿el lugar es el correcto? ¿están las personas que tienen que estar, haciendo lo que hacen? ¿la cámara está donde dice el plano (de frente, de perfil, sobre el hombro de alguien, desde atrás, desde arriba)? ¿qué tan cerca (amplio, medio, primer plano, detalle)? ¿quién está en foco? ¿tiene sentido con la historia? Si el autor escribió una "Imagen", el dibujo tiene que coincidir con eso.
+
+Si un dibujo está bien, devolvé "ok": true. Si algo no coincide, devolvé "ok": false, el "motivo" en pocas palabras y el "boceto" corregido entero, con los mismos campos y solo estos valores:
+${BK_VALORES}
+
+Devolvé SOLO un objeto JSON válido: {"escenas":[{"clave":"…","ok":true},{"clave":"…","ok":false,"motivo":"…","boceto":{}}]}
+
+${lista}`;
+}
+async function revisarBocetos(g, list, models, sig){
+  const items = [];
+  for (const e of list) {
+    if (!e.boceto || e.bkIgual) continue;
+    const png = await bkPNG(g, e); if (png) items.push({e, png});
+  }
+  const out = new Map();
+  if (!items.length) return out;
+  const parts = [{text: promptRevision(g, items)}];
+  items.forEach(({e, png}, i) => { parts.push({text: `Dibujo ${i + 1} (clave "${e.id}"):`}); parts.push({inlineData: {mimeType: 'image/png', data: png}}); });
+  const espera = Math.min(90, 30 + 8 * items.length) * 1000;
+  for (const m of models) {
+    if (sig.aborted) break;
+    const corte = new AbortController(), tm = setTimeout(() => corte.abort(), espera);
+    try {
+      const r = await m.generateContent(parts, {signal: AbortSignal.any([sig, corte.signal]), timeout: espera});
+      clearTimeout(tm);
+      const res = parseJSON(r.response.text());
+      (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && x.ok === false && limpiaBoceto(x.boceto)) out.set(String(x.clave), x.boceto); });
+      return out;
+    } catch (err) { clearTimeout(tm); if (sig.aborted) break; }
+  }
+  return out;
 }
 function parseJSON(txt){
   const s = String(txt || ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
@@ -939,8 +995,13 @@ function applyOrg(g, list, res){
     if (!e.lugar.trim() && str(x.lugar)) e.lugar = cap(str(x.lugar)).slice(0, 90);
     if (!e.ie && ['INT', 'EXT'].includes(x.ie)) e.ie = x.ie;
     if (!e.dn && ['DÍA', 'NOCHE'].includes(x.dn)) e.dn = x.dn;
-    const bk = limpiaBoceto(x.boceto); if (bk) e.boceto = bk; else delete e.boceto;
-    e.org = hash(e.borrador);
+    const nImg = igualNum(e.imagen), nIA = Math.round(num(x.boceto && x.boceto.igual)), ref = g.escenas[(nImg || nIA) - 1];
+    if (ref && ref !== e) { e.bkIgual = ref.id; if (nImg) e.bkIgualTxt = 1; else delete e.bkIgualTxt; delete e.boceto; }
+    else {
+      delete e.bkIgual; delete e.bkIgualTxt;
+      const bk = limpiaBoceto(x.boceto); if (bk) e.boceto = bk; else delete e.boceto;
+    }
+    e.org = hash(e.borrador); e.orgImg = imgH(e);
     done.add(e.id);
   });
   const nec = res.necesitamos && typeof res.necesitamos === 'object' ? res.necesitamos : {};
@@ -1024,6 +1085,16 @@ async function organizar(todo){
     }
   }
   if (ORG !== my) return;
+  if (res && viaIA) {
+    busyMsg('Dibujando cada escena y revisando que tenga sentido…');
+    try {
+      const g2 = clone(g), l2 = list.map(e => byId(g2.escenas, e.id)).filter(Boolean);
+      applyOrg(g2, l2, JSON.parse(JSON.stringify(res)));
+      const fix = await revisarBocetos(g2, l2, models, ctrl.signal);
+      (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && fix.has(String(x.clave))) x.boceto = fix.get(String(x.clave)); });
+    } catch (err) { /* si la revisión falla, quedan los dibujos de la primera vuelta */ }
+    if (ORG !== my) return;
+  }
   const local = organizeLocal(g, list);
   const done = res ? applyOrg(g, list, res) : new Set();
   const resto = list.filter(e => !done.has(e.id));
@@ -1041,17 +1112,18 @@ async function organizar(todo){
 let BUSY_T = 0;
 function openBusy(n){
   const b = $('#busy');
-  const pasos = [`Leyendo ${n === 1 ? 'la escena' : `las ${n} escenas`}…`, 'Entendiendo la historia…', 'Armando las tomas y los planos…', 'Corrigiendo la ortografía…', 'Calculando cuánto dura cada toma…', 'Ya casi está…'];
+  const pasos = [`Leyendo ${n === 1 ? 'la escena' : `las ${n} escenas`}…`, 'Entendiendo la historia…', 'Armando las tomas y los planos…', 'Corrigiendo la ortografía…', 'Calculando cuánto dura cada toma…', 'Pensando cómo se ve cada escena…', 'Ya casi está…'];
   b.innerHTML = `<div class="busy__in"><span class="busy__ico">${ico(UI.spark)}</span>
     <h2>Organizando tu <i>guion</i></h2>
     <p id="busy-p">${pasos[0]}</p>
     <div class="busy__bar"><i></i></div>
-    <p class="busy__nota">Puede tardar hasta un minuto.</p>
+    <p class="busy__nota">Puede tardar hasta dos minutos.</p>
     <button class="btn-g" data-act="org-cancel">Cancelar</button></div>`;
   b.hidden = false;
   let k = 0; clearInterval(BUSY_T);
   BUSY_T = setInterval(() => { const p = $('#busy-p'); if (!p || k >= pasos.length - 1) return clearInterval(BUSY_T); p.textContent = pasos[++k]; }, 5000);
 }
+function busyMsg(t){ clearInterval(BUSY_T); const p = $('#busy-p'); if (p) p.textContent = t; }
 function closeBusy(){ clearInterval(BUSY_T); const b = $('#busy'); b.hidden = true; b.innerHTML = ''; }
 
 /* ================= Render: piezas ================= */
@@ -1372,7 +1444,7 @@ document.addEventListener('scroll', ev => { if (POP && !POP.el.contains(ev.targe
 /* ---- Escribir: la hoja libre ---- */
 const ESTADO = {
   nueva:  e => ['pend', 'Sin organizar'],
-  cambio: e => ['pend', 'Cambiaste el texto'],
+  cambio: e => ['pend', e.org === hash(e.borrador) ? 'Cambiaste la imagen' : 'Cambiaste el texto'],
   ok:     e => ['ok', `Organizada · ${e.tomas.length} ${e.tomas.length === 1 ? 'toma' : 'tomas'}`],
   vacia:  e => ['', ''],
 };
@@ -1391,7 +1463,14 @@ function hojaHTML(g, e, i){
       <span class="hoja__st" data-st="${e.id}">${estadoHTML(e)}</span>
       <button class="tbtn" data-act="esc-menu" data-esc="${e.id}" aria-label="Opciones de la escena">${ico(UI.more)}</button>
     </header>
-    <textarea class="borrador" data-bind="e:${e.id}:borrador" placeholder="${esc(ph)}" spellcheck="true" aria-label="Texto de la escena ${i + 1}">${esc(e.borrador)}</textarea>
+    <div class="hoja__body">
+      <textarea class="borrador" data-bind="e:${e.id}:borrador" placeholder="${esc(ph)}" spellcheck="true" aria-label="Texto de la escena ${i + 1}">${esc(e.borrador)}</textarea>
+      <aside class="hoja__img bk-${fmtBk(g.formato)}">
+        <label class="lbl" for="img-${e.id}">Imagen</label>
+        ${e.tomas.length || e.bkIgual ? bocetoHTML(g, e, {mini: true}) : ''}
+        <textarea class="hoja__ii" id="img-${e.id}" rows="3" data-bind="e:${e.id}:imagen" spellcheck="true" placeholder="${i === 0 ? 'Cómo te imaginás el dibujo. Ej.: Dos chicos sentados en un banco de plaza, de perfil.' : 'Ej.: Igual a la escena 1.'}" aria-label="Imagen de la escena ${i + 1}: cómo querés el dibujo">${esc(e.imagen || '')}</textarea>
+      </aside>
+    </div>
   </section>`;
 }
 function ayudaHTML(){
@@ -1405,6 +1484,7 @@ function ayudaHTML(){
       <li><code>*importante*</code><span>Resaltado.</span></li>
       <li><code>Música: · SFX: · Texto:</code><span>Música, sonidos y textos en pantalla.</span></li>
       <li><code>Plano A: …</code><span>Volver a un plano que ya usaste.</span></li>
+      <li><code>Imagen</code><span>Cómo querés el dibujo de la escena. «Igual a la escena 1» repite ese dibujo.</span></li>
       <li><span class="ayuda__blank">Línea en blanco</span><span>Separa una toma de la otra.</span></li>
     </ul></details>`;
 }
@@ -1546,15 +1626,25 @@ function pasosCli(e){
   });
 }
 /* ---- Boceto de cada escena ----
-   Un dibujo simple de cómo se vería la escena, para que el cliente la entienda de un vistazo:
-   dónde pasa, las cosas que importan y quién está. Lo arma la IA al organizar (e.boceto); si no lo
-   hay, sale de lo que dice la escena. Siempre en el formato del video: vertical, horizontal o cuadrado. */
+   Un dibujo simple de lo que ve la cámara en la escena, para que el cliente la entienda de un vistazo:
+   dónde pasa, las cosas que importan, quién está y desde dónde mira la cámara (qué tan cerca, de perfil,
+   sobre el hombro de alguien, desde arriba, quién está en foco, si se mueve). Lo arma la IA al organizar
+   (e.boceto), leyendo el guion, sus planos y la "Imagen" que escribiste, y después mira el dibujo hecho
+   para ver si tiene sentido. Si no lo hay, sale de lo que dice la escena y de su primer plano.
+   Siempre en el formato del video: vertical, horizontal o cuadrado. Las personas van sin color: son
+   personitas, no hace falta saber quién es quién. "Igual a la escena 1" repite ese mismo dibujo. */
 const FONDOS = ['plaza', 'calle', 'playa', 'campo', 'casa', 'oficina', 'cocina', 'bar', 'fiesta', 'local', 'auto', 'estudio', 'escenario'];
 const COSAS = ['banco', 'mesa', 'silla', 'sillon', 'cama', 'escritorio', 'barra', 'mostrador', 'puerta', 'ventana', 'auto', 'bici', 'arbol', 'farol',
-  'planta', 'tele', 'cuadro', 'lampara', 'heladera', 'estante', 'notebook', 'celular', 'copa', 'papel', 'regalo', 'microfono'];
+  'planta', 'tele', 'cuadro', 'lampara', 'heladera', 'estante', 'notebook', 'celular', 'copa', 'taza', 'botella', 'plato', 'papel', 'regalo', 'caja', 'bolsa', 'microfono'];
 const POSES = ['parado', 'sentado', 'caminando', 'saludando', 'bailando', 'celular'];
+// La cámara del dibujo: qué tan cerca, desde dónde y si se mueve
+const BK_PLANO = {amplio: 'amplio', general: 'amplio', 'plano amplio': 'amplio', 'plano general': 'amplio', medio: 'medio', 'plano medio': 'medio',
+  primer: 'primer', 'primer plano': 'primer', cerrado: 'primer', 'muy cerrado': 'primer', detalle: 'detalle', inserto: 'detalle'};
+const BK_DESDE = {frente: 'frente', 'de frente': 'frente', perfil: 'perfil', 'de perfil': 'perfil', hombro: 'hombro', 'sobre el hombro': 'hombro',
+  atras: 'atras', 'desde atras': 'atras', espalda: 'atras', 'de espaldas': 'atras', arriba: 'arriba', 'desde arriba': 'arriba', cenital: 'arriba'};
+const BK_MUEVE = ['izq', 'der', 'acerca', 'aleja'];
 const BK_ANCLA = ['banco', 'sillon', 'cama', 'mesa', 'escritorio', 'barra', 'mostrador'];
-const BK_MANO = ['celular', 'copa', 'papel', 'regalo', 'microfono'];
+const BK_MANO = ['celular', 'copa', 'taza', 'botella', 'papel', 'regalo', 'caja', 'bolsa', 'microfono'];
 const BK_PARED = ['ventana', 'cuadro', 'tele'];
 const BK_AFUERA = ['plaza', 'calle', 'playa', 'campo'];
 const BK_DIM = {'16:9': [320, 180], '9:16': [180, 320], '1:1': [240, 240], '4:5': [224, 280]};
@@ -1581,18 +1671,44 @@ const KW_COSA = [
   [/\b(arbol|arboles)\b/, 'arbol'], [/\bfarol(es)?\b/, 'farol'], [/\b(planta|maceta)s?\b/, 'planta'], [/\b(tele|televisor|tv)\b/, 'tele'],
   [/\bcuadros?\b/, 'cuadro'], [/\b(lampara|velador)(s|es)?\b/, 'lampara'], [/\bheladeras?\b/, 'heladera'], [/\b(estante|estanteria|gondola|biblioteca)s?\b/, 'estante'],
   [/\b(notebook|computadora|laptop|compu)s?\b/, 'notebook'], [/\b(celular|telefono|cel|whatsapp)(es|s)?\b/, 'celular'],
-  [/\b(copa|vaso|trago|cerveza|fernet|vino|brindis|champagne|champan)s?\b/, 'copa'],
-  [/\b(invitacion|carta|papel|hoja|tarjeta|libreta|folleto)(es|s)?\b/, 'papel'], [/\b(regalo|paquete)s?\b/, 'regalo'], [/\bmicrofonos?\b/, 'microfono']
+  [/\b(copa|vaso|trago|cerveza|fernet|vino|brindis|champagne|champan)s?\b/, 'copa'], [/\b(taza|mate|cafe|cafecito)s?\b/, 'taza'], [/\b(botella|gaseosa)s?\b/, 'botella'],
+  [/\b(plato|comida|factura|torta|pizza|bandeja|medialuna|empanada|merienda|desayuno|almuerzo)s?\b/, 'plato'],
+  [/\b(invitacion|carta|papel|hoja|tarjeta|libreta|folleto)(es|s)?\b/, 'papel'], [/\b(regalo|paquete)s?\b/, 'regalo'],
+  [/\b(caja|producto|unboxing|envio|encomienda)s?\b/, 'caja'], [/\bbolsas?\b/, 'bolsa'], [/\bmicrofonos?\b/, 'microfono']
 ];
 
+const bkUno = (v, m) => m[kNom(str(v))] || '';
 function limpiaBoceto(x){
   if (!x || typeof x !== 'object') return null;
   const fondo = FONDOS.includes(kNom(x.fondo)) ? kNom(x.fondo) : '';
   const cosas = [...new Set((Array.isArray(x.cosas) ? x.cosas : []).map(kNom).filter(c => COSAS.includes(c)))].slice(0, 5);
-  const gente = (Array.isArray(x.gente) ? x.gente : []).map(p => p && typeof p === 'object'
-    ? {n: cap(str(p.nombre || p.n)).slice(0, 40), pose: POSES.includes(kNom(p.pose)) ? kNom(p.pose) : 'parado'} : null).filter(p => p && p.n).slice(0, 6);
+  const gente = (Array.isArray(x.gente) ? x.gente : []).filter(p => p && typeof p === 'object')
+    .map(p => ({n: cap(str(p.nombre != null ? p.nombre : p.n)).slice(0, 40), pose: POSES.includes(kNom(p.pose)) ? kNom(p.pose) : 'parado'})).slice(0, 6);
   const extras = Math.max(0, Math.min(6, Math.round(num(x.extras)) || 0));
-  return fondo || cosas.length || gente.length || extras ? {fondo, cosas, gente, extras} : null;
+  if (!(fondo || cosas.length || gente.length || extras)) return null;
+  const quien = v => {
+    const k = kNom(str(v)); if (!k) return '';
+    const p = gente.find(q => kNom(q.n) === k) || gente.find(q => q.n && kNom(q.n).split(' ')[0] === k.split(' ')[0]);
+    return p ? p.n : '';
+  };
+  const b = {fondo, cosas, gente, extras, plano: bkUno(x.plano, BK_PLANO) || 'amplio', desde: bkUno(x.desde, BK_DESDE) || 'frente',
+    adelante: quien(x.adelante), foco: quien(x.foco), detalle: COSAS.includes(kNom(x.detalle)) ? kNom(x.detalle) : '',
+    mueve: BK_MUEVE.includes(kNom(x.mueve)) ? kNom(x.mueve) : ''};
+  if (b.foco === b.adelante) b.foco = '';
+  if (gente.length < 2) b.adelante = '';
+  return b;
+}
+// "Igual a la escena 1", "misma imagen que la escena 2", "como la 3" → el número de esa escena
+function igualNum(txt){
+  const t = normTxt(txt); if (!t) return 0;
+  const m = t.match(/\b(?:igual|mism[oa]s?|idem|identic[oa]|como)\b[^.]{0,30}?\bescena (\d{1,2})\b/) || t.match(/\b(?:igual|mism[oa])\b (?:a|que) (?:la )?(\d{1,2})\b/);
+  return m ? +m[1] : 0;
+}
+// Si la "Imagen" de la escena pide la de otra, queda unida a esa escena (aunque después las muevas)
+function igualDeImagen(g, e){
+  const k = igualNum(e.imagen), r = k && g.escenas[k - 1];
+  if (r && r !== e) { e.bkIgual = r.id; e.bkIgualTxt = 1; }
+  else if (e.bkIgualTxt) { delete e.bkIgual; delete e.bkIgualTxt; }
 }
 // Quién se ve en la escena: los que hablan (no las voces en off) y los que aparecen en lo que se ve
 function genteDe(e, tv){
@@ -1602,17 +1718,61 @@ function genteDe(e, tv){
   if (CAST_RE) (tv.map(va => va.video).join('\n').match(new RegExp(CAST_RE.source, 'giu')) || []).forEach(add);
   return [...out.values()];
 }
+// La cámara, cuando la IA no la dijo: el primer plano que se graba de la escena, su nombre y lo que escribiste
+function camAuto(g, e, nombres){
+  const tk = e.tomas.find(t => seGraba(byId(g.planos, t.plano))), p = tk ? byId(g.planos, tk.plano) : null;
+  const txt = normTxt([e.imagen, e.titulo, camEscena(e), p ? p.det : '', tk ? tk.video : ''].join('\n'));
+  const enc = (p && p.enc) || pick(KW.enc, [e.titulo, camEscena(e)].join('\n'));
+  let plano = {gpg: 'amplio', pg: 'amplio', pm: 'medio', sh: 'medio', pov: 'medio', pp: 'primer', ppp: 'primer', det: 'detalle'}[enc] || 'amplio';
+  if (/\bclose ?up de (una|la|el|las|los|un) (mano|manos|celular|telefono|producto|bolsa|caja|taza|plato)\b/.test(txt)) plano = 'detalle';
+  const ang = (p && p.ang) || pick(KW.ang, txt);
+  const desde = ang === 'cenital' || /\b(cenital|desde arriba|vista de arriba)\b/.test(txt) ? 'arriba'
+    : enc === 'sh' || /\bhombros?\b/.test(txt) ? 'hombro' : /\bperfil\b/.test(txt) ? 'perfil'
+    : /\b(de espaldas|desde atras|por detras|de atras)\b/.test(txt) ? 'atras' : 'frente';
+  let adelante = '', foco = '';
+  nombres.forEach(n => {
+    const q = reEsc(normTxt(n)); if (!q) return;
+    if (!adelante && new RegExp(`\\b(perfil|hombros?|espaldas?|nuca) de(l| la)? ${q}\\b|\\bdesenfoc\\w*( a| al| de| del)?( la| el)? ${q}\\b|\\b${q} (desenfocad\\w*|fuera de foco|de espaldas)\\b`).test(txt)) adelante = n;
+    if (!foco && new RegExp(`(^| )(foco|enfoque|enfocad\\w*|enfoca|enfocamos)( en| a| sobre)?( la| el)? ${q}\\b|\\b${q} (en foco|enfocad\\w*)\\b`).test(txt)) foco = n;
+  });
+  const mov = p ? p.mov : '';
+  const mueve = mov === 'zoom' || /\b(se acerca|acercamiento|zoom in|push in)\b/.test(txt) ? 'acerca' : /\b(se aleja|alejamiento|zoom out)\b/.test(txt) ? 'aleja'
+    : /\bhacia la izquierda\b/.test(txt) ? 'izq'
+    : ['trav', 'seg', 'paneo', 'orbital'].includes(mov) || /\b(camara en movimiento|en movimiento|travell?ing|seguimiento|la camara (se mueve|acompana|sigue))\b/.test(txt) ? 'der' : '';
+  return {plano, desde, adelante: adelante !== foco ? adelante : '', foco, detalle: '', mueve};
+}
+const BK_NUM = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, pareja: 2};
 function bocetoAuto(g, e){
   const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e);
-  const vid = tv.map(x => x.video).join('\n'), v = normTxt(vid), t = normTxt([e.lugar, e.titulo, vid].join('\n'));
-  let fondo = pick(KW_FONDO, t) || (e.ie === 'EXT' ? 'calle' : e.ie === 'INT' ? 'casa' : '');
-  if (e.ie === 'EXT' && !BK_AFUERA.includes(fondo) && !['escenario', 'auto'].includes(fondo)) fondo = 'calle';   // afuera de una casa: la vereda
-  const cosas = [...new Set(KW_COSA.filter(([re]) => re.test(t)).map(([, c]) => c))].filter(c => !(fondo === 'auto' && c === 'auto')).slice(0, 5);
-  const nombres = genteDe(e, tv);
+  const vid = tv.map(x => x.video).join('\n'), img = normTxt(e.imagen), v = normTxt(vid) + ' ' + img;
+  const t = normTxt([e.lugar, e.titulo, vid].join('\n'));
+  let fondo = pick(KW_FONDO, img) || pick(KW_FONDO, t) || (e.ie === 'EXT' ? 'calle' : e.ie === 'INT' ? 'casa' : '');
+  if (!pick(KW_FONDO, img) && e.ie === 'EXT' && !BK_AFUERA.includes(fondo) && !['escenario', 'auto'].includes(fondo)) fondo = 'calle';   // afuera de una casa: la vereda
+  // Si tu Imagen dice dónde pasa, las cosas salen de la Imagen y de lo que pasa (no del lugar escrito arriba)
+  const cosas = [...new Set(KW_COSA.filter(([re]) => re.test(img + ' ' + (pick(KW_FONDO, img) ? normTxt(vid) : t))).map(([, c]) => c))].filter(c => !(fondo === 'auto' && c === 'auto')).slice(0, 5);
+  let nombres = genteDe(e, tv);
+  // Sin nombres: "dos chicos sentados…" en la Imagen
+  if (!nombres.length) {
+    const m = img.match(/\b(un|una|dos|tres|cuatro|cinco|[1-5])\s+(?:\w+\s+)?(chic|person|amig|mujer|hombre|nen|pib|actor|actri|senor|novi|herman|client|vecin|cadete|pareja)/)
+      || img.match(/\b(una) (pareja)\b/);
+    const k = m ? (m[2] === 'pareja' ? 2 : BK_NUM[m[1]] || +m[1] || 0) : 0;
+    nombres = Array.from({length: k}, () => '');
+  }
   const pose = /sentad|se sienta/.test(v) ? 'sentado' : /\bbaila/.test(v) ? 'bailando' : /camina|pasea/.test(v) ? 'caminando' : 'parado';
   const gente = nombres.slice(0, 5).map((n, i) => ({n, pose: i === 0 && pose === 'parado' && /saluda/.test(v) ? 'saludando' : pose}));
   const extras = /\b(gente|invitad\w*|publico|multitud|clientes|amigos|grupo|equipo|integrantes|empleados|familia)\b/.test(v) ? 3 : Math.min(4, Math.max(0, nombres.length - 5));
-  return fondo || cosas.length || gente.length || extras ? {fondo, cosas, gente, extras} : null;
+  if (!(fondo || cosas.length || gente.length || extras)) return null;
+  return Object.assign({fondo, cosas, gente, extras}, camAuto(g, e, nombres.filter(Boolean)));
+}
+// Lo que falta se completa: si la cámara está al lado de alguien, ese queda adelante y desenfocado, y el otro en foco
+function bkListo(b){
+  b = Object.assign({plano: 'amplio', desde: 'frente', adelante: '', foco: '', detalle: '', mueve: ''}, b);
+  const G = b.gente;
+  if (G.length >= 2 && !b.adelante && (b.desde === 'hombro' || b.desde === 'perfil' && b.plano !== 'amplio')) {
+    const x = b.foco ? G.find(p => p.n !== b.foco) : G[1]; b.adelante = x ? x.n : '';
+  }
+  if (b.adelante && !b.foco) { const f = G.find(p => p.n !== b.adelante); b.foco = f ? f.n : ''; }
+  return b;
 }
 
 /* El dibujo: trazos simples, como un boceto a mano. Todo se mide con P, el alto de una persona. */
@@ -1663,6 +1823,12 @@ function bkItem(k, x, y, P){
       + `M${r1(x)} ${r1(y - 6 * u)}q${r1(-5 * u)} ${r1(-6 * u)} ${r1(-5 * u)} 0M${r1(x)} ${r1(y - 6 * u)}q${r1(5 * u)} ${r1(-6 * u)} ${r1(5 * u)} 0`;
     case 'microfono': return bkL([x, y + 1 * u], [x + 2 * u, y - 9 * u]) + bkC(x + 2.4 * u, y - 11.5 * u, 2.6 * u);
     case 'notebook': return bkR(x - 13 * u, y - 18 * u, 26 * u, 16 * u) + bkL([x - 16 * u, y - 1 * u], [x + 16 * u, y - 1 * u]);
+    case 'taza': return bkRR(x - 3.5 * u, y - 8 * u, 7 * u, 8 * u, 1.2 * u) + `M${r1(x + 3.5 * u)} ${r1(y - 6.5 * u)}q${r1(3 * u)} 0 ${r1(3 * u)} ${r1(2.5 * u)}t${r1(-3 * u)} ${r1(2.5 * u)}`;
+    case 'botella': return `M${r1(x - 2.6 * u)} ${r1(y + 2 * u)}V${r1(y - 7 * u)}Q${r1(x - 2.6 * u)} ${r1(y - 10 * u)} ${r1(x - 1.2 * u)} ${r1(y - 11 * u)}V${r1(y - 15 * u)}H${r1(x + 1.2 * u)}V${r1(y - 11 * u)}Q${r1(x + 2.6 * u)} ${r1(y - 10 * u)} ${r1(x + 2.6 * u)} ${r1(y - 7 * u)}V${r1(y + 2 * u)}Z`;
+    case 'caja': return bkR(x - 8 * u, y - 7 * u, 16 * u, 12 * u) + bkL([x - 8 * u, y - 3.5 * u], [x + 8 * u, y - 3.5 * u]) + bkL([x - 2 * u, y - 7 * u], [x - 2 * u, y - 3.5 * u]) + bkL([x + 2 * u, y - 7 * u], [x + 2 * u, y - 3.5 * u]);
+    case 'bolsa': return bkR(x - 6.5 * u, y + 1 * u, 13 * u, 15 * u) + `M${r1(x - 3 * u)} ${r1(y + 1 * u)}Q${r1(x)} ${r1(y - 6 * u)} ${r1(x + 3 * u)} ${r1(y + 1 * u)}`;
+    case 'plato': return `M${r1(x - 9 * u)} ${r1(y)}Q${r1(x)} ${r1(y + 3 * u)} ${r1(x + 9 * u)} ${r1(y)}Q${r1(x)} ${r1(y - 2.5 * u)} ${r1(x - 9 * u)} ${r1(y)}Z`
+      + `M${r1(x - 5 * u)} ${r1(y - 1 * u)}Q${r1(x - 4 * u)} ${r1(y - 6 * u)} ${r1(x)} ${r1(y - 5.5 * u)}Q${r1(x + 4 * u)} ${r1(y - 6 * u)} ${r1(x + 5 * u)} ${r1(y - 1 * u)}Z`;
   }
   return '';
 }
@@ -1753,13 +1919,16 @@ function bkNoche(W, H, u){
   return bkLn(d);
 }
 // El lugar, de fondo
-function bkFondo(f, W, H, gy, P, noche){
+function bkFondo(f, W, H, gy, P, noche, denso){
   const u = P / 100, vert = H > W, o = [];
   const piso = bkL([0, gy], [W, gy]), zocalo = bkL([0, gy - 5 * u], [W, gy - 5 * u]);
   switch (f) {
     case 'plaza': {
-      o.push(bkArbol(W * .04, gy, P * (vert ? 2 : 1.75)), bkArbol(W * .97, gy, P * (vert ? 1.8 : 1.6)));
-      if (!vert) o.push(bkFarol(W * .82, gy, P));
+      if (denso) [[-.02, 1.75], [.3, 1.5], [.63, 1.65], [.97, 1.55]].forEach(([fx, h]) => o.push(bkArbol(W * fx, gy, P * h)));
+      else {
+        o.push(bkArbol(W * .04, gy, P * (vert ? 2 : 1.75)), bkArbol(W * .97, gy, P * (vert ? 1.8 : 1.6)));
+        if (!vert) o.push(bkFarol(W * .82, gy, P));
+      }
       break;
     }
     case 'calle': {
@@ -1855,8 +2024,9 @@ function bkFondo(f, W, H, gy, P, noche){
   return o.join('');
 }
 
-function bocetoSVG(g, b, noche){
-  const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'];
+/* La escena entera vista de frente, en un cuadro de W × H. Para ver más de cerca se dibuja en un cuadro
+   más grande y se recorta: así el lugar, el banco o la mesa quedan donde tienen que estar. */
+function bkEscena(b, W, H, noche, denso){
   const vert = H / W > 1.5, cuad = !vert && W / H < 1.5;   // 4:5 y 1:1 se dibujan como cuadrados
   const gy = r1(H * (vert ? .8 : cuad ? .8 : .83));
   let P = vert ? W * .6 : cuad ? Math.min(W, H) * .42 : H * .47;
@@ -1892,11 +2062,12 @@ function bocetoSVG(g, b, noche){
   const atras = ['banco', 'sillon', 'cama', 'barra', 'mostrador'].includes(ancla), adelante = ancla === 'mesa' || ancla === 'escritorio';
   const conSillas = !enAuto && sentados.length && !['banco', 'sillon', 'cama', 'mesa', 'escritorio'].includes(ancla);
 
-  const F = [bkFondo(b.fondo, W, H, gy, P, noche)], Pa = [], S = [], X = [], A = [], Q = [], D = [];
-  // En la pared
+  const F = [bkFondo(b.fondo, W, H, gy, P, noche, denso)], Pa = [], S = [], X = [], A = [], D = [], Sol = [];
+  // En la pared (de cerca, repartidas en toda la pared para que se vean)
   let pared = cosas.filter(c => BK_PARED.includes(c));
   if (b.fondo === 'casa' && !pared.length) pared = ['ventana', 'cuadro'];
-  (vert ? [W * .3, W * .76] : [W * .2, W * .8]).forEach((x, i) => { if (pared[i]) Pa.push(bkCosa(pared[i], x, gy, P)); });
+  if (denso && pared.length) [.14, .38, .62, .86].forEach((fx, i) => Pa.push(bkCosa(pared[i % pared.length], W * fx, gy, P)));
+  else (vert ? [W * .3, W * .76] : [W * .2, W * .8]).forEach((x, i) => { if (pared[i]) Pa.push(bkCosa(pared[i], x, gy, P)); });
   // A los costados de la gente
   const ya = b.fondo === 'plaza' ? ['arbol', 'farol'] : [];
   const lados = cosas.filter(c => BK_MEDIO[c] && !BK_PARED.includes(c) && !ya.includes(c) && !(c === 'silla' && conSillas)).slice(0, 2);
@@ -1911,46 +2082,285 @@ function bocetoSVG(g, b, noche){
   for (let k = 0; k < m; k++) {
     const x = solos ? W / 2 + (k - (m - 1) / 2) * .42 * P : W * (k + .5) / m + (k % 2 ? 5 : -5) * u;
     const fg = bkPersona(x, solos ? gy : gy - 9 * u, solos ? P : P * .72, ['fiesta', 'escenario'].includes(b.fondo) && k % 2 === 0 ? 'bailando' : 'parado', '', k % 2 ? -1 : 1);
-    (solos ? Q : X).push(`<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/><circle class="k" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/>`);
+    (solos ? Sol : X).push(`<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/><circle class="k" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/>`);
   }
   // Adentro de un auto: los asientos atrás, el tablero y el volante adelante
   if (enAuto) {
     xs.forEach(x => A.push(bkKn(bkRR(x - 22 * u, gy - 86 * u, 44 * u, 64 * u, 9 * u)) + bkKn(bkRR(x - 12 * u, gy - 103 * u, 24 * u, 15 * u, 5 * u))));
     const top = Math.max(H * .06, gy - 160 * u), xd = n ? xs[n - 1] : W * .62, wd = bkC(xd, gy - 40 * u, 21 * u) + bkC(xd, gy - 40 * u, 4 * u) + bkL([xd - 21 * u, gy - 40 * u], [xd - 4 * u, gy - 40 * u]) + bkL([xd + 4 * u, gy - 40 * u], [xd + 21 * u, gy - 40 * u]);
-    D.push(bkKn(`M0 ${r1(gy - 30 * u)}Q${r1(W / 2)} ${r1(gy - 48 * u)} ${r1(W)} ${r1(gy - 30 * u)}V${H}H0Z`), `<path class="h" d="${wd}"/>`, bkLn(wd),
+    D.push(bkKn(`M0 ${r1(gy - 30 * u)}Q${r1(W / 2)} ${r1(gy - 48 * u)} ${r1(W)} ${r1(gy - 30 * u)}V${r1(H)}H0Z`), `<path class="h" d="${wd}"/>`, bkLn(wd),
       bkLn(`M${r1(W * .03)} ${r1(gy - 32 * u)}L${r1(W * .13)} ${r1(top)}Q${r1(W / 2)} ${r1(top - 12 * u)} ${r1(W * .87)} ${r1(top)}L${r1(W * .97)} ${r1(gy - 32 * u)}`
         + bkL([W / 2, top - 6 * u], [W / 2, top + 6 * u])), bkKn(bkRR(W / 2 - 16 * u, top + 6 * u, 32 * u, 9 * u, 4 * u)));
   }
   if (conSillas) xs.forEach((x, i) => { if (gente[i].pose === 'sentado') A.push(bkSilla(x, gy, P)); });
   if (atras) A.push(bkAncla(ancla, ax, gy, P, aw));
-  // Las personas: la cabeza lleva su color, el mismo que en el guion
-  gente.forEach((p, i) => {
+  const gen = gente.map((p, i) => {
     const it = lleva[i], mano = it === 'celular' ? 'cara' : p.pose === 'saludando' ? 'arriba' : it ? 'tener' : '';
-    const fg = bkPersona(xs[i], gy, P, p.pose, mano, n > 1 && i === n - 1 && p.pose !== 'caminando' ? -1 : 1);
-    const hc = `cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"`;
-    let s = `<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" ${hc}/><circle ${hc} style="fill:${spkC(p.n)}"/>`;
-    if (it) { const d = bkItem(it, fg.hand[0], fg.hand[1], P); s += `<path class="h2" d="${d}"/>` + bkKn(d); }
-    Q.push(`<g>${s}</g>`);
+    const sx = n > 1 && i === n - 1 && p.pose !== 'caminando' ? -1 : 1;
+    return {n: p.n, pose: p.pose, it, mano, sx, x: xs[i], fg: bkPersona(xs[i], gy, P, p.pose, mano, sx)};
   });
   if (adelante) {
     D.push(bkAncla(ancla, W / 2, gy, P, aw));
-    const t = gy - 42 * u, sobre = [cosas.includes('notebook') ? 'notebook' : '', ...sobra].filter(Boolean).slice(0, 3);
+    const t = gy - 42 * u, sobre = [cosas.includes('notebook') ? 'notebook' : '', cosas.includes('plato') ? 'plato' : '', ...sobra].filter(Boolean).slice(0, 3);
     sobre.forEach((k, i) => {
       const x = n ? xs[i % n] + (i % 2 ? -1 : 1) * (i >= n ? 30 : 17) * u : W / 2 + (i - (sobre.length - 1) / 2) * 30 * u;
-      D.push(bkKn(bkItem(k, x, k === 'notebook' ? t : t - 2 * u, P)));
+      D.push(bkKn(bkItem(k, x, ['notebook', 'plato'].includes(k) ? t : t - 2 * u, P)));
     });
   }
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Boceto de la escena">`
-    + `<g class="f">${F.join('')}</g><g class="pa">${Pa.join('')}</g><g class="s">${S.join('')}</g><g class="x">${X.join('')}</g>`
-    + `${A.join('')}${Q.join('')}${D.join('')}</svg>`;
+  return {F: F.join(''), Pa: Pa.join(''), S: S.join(''), X: X.join(''), A: A.join(''), D: D.join(''), solos: Sol.join(''), gen, P, gy, u, ancla, W, H};
+}
+const bkFondoCapas = E => `<g class="f">${E.F}</g><g class="pa">${E.Pa}</g><g class="s">${E.S}</g><g class="x">${E.X}</g>`;
+const bkTr = (x, y, s) => `<g transform="translate(${r1(-x)} ${r1(-y)})">${s}</g>`;
+// Una personita de cuerpo entero. dir: hacia dónde mira (una nariz chiquita), solo si se ve de perfil
+function bkPalito(p, o = {}){
+  const fg = p.fg, hc = `cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"`;
+  let s = `<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" ${hc}/><circle class="k" ${hc}/>`;
+  if (o.dir) { const [x, y] = fg.head, r = fg.r, d = o.dir; s += bkLn(bkL([x + d * r * .95, y - r * .25], [x + d * r * 1.32, y + r * .14], [x + d * r * .92, y + r * .3])); }
+  if (p.it) { const d = bkItem(p.it, fg.hand[0], fg.hand[1], o.P); s += `<path class="h2" d="${d}"/>` + bkKn(d); }
+  return o.blur ? `<g class="dz" filter="url(#${o.blur})">${s}</g>` : `<g>${s}</g>`;
+}
+/* Una persona de la cintura (o de los hombros) para arriba: la cabeza en (x, y) con radio s, cortada en yb.
+   cara: frente (los dos ojos) | 34 (mira hacia dir) | perfil (un ojo y la nariz, hacia dir) | atras (la nuca) */
+function bkBusto(x, y, s, yb, o = {}){
+  const dir = o.dir || 1, cara = o.cara || 'frente', pf = cara === 'perfil';
+  const hw = (pf ? 1.45 : 2.1) * s, sy = y + 1.62 * s, bx = pf ? x - dir * .3 * s : x;   // de perfil, el cuerpo queda un poco atrás
+  const L = bx - hw, R = bx + hw, bot = Math.max(yb, sy + 1.2 * s);
+  let out = bkKn(`M${r1(L + .1 * s)} ${r1(bot)}L${r1(L)} ${r1(sy + .9 * s)}Q${r1(L)} ${r1(sy)} ${r1(bx - hw * .5)} ${r1(sy - .06 * s)}L${r1(x - .36 * s)} ${r1(sy - .2 * s)}V${r1(y + .7 * s)}`
+    + `H${r1(x + .36 * s)}V${r1(sy - .2 * s)}L${r1(bx + hw * .5)} ${r1(sy - .06 * s)}Q${r1(R)} ${r1(sy)} ${r1(R)} ${r1(sy + .9 * s)}L${r1(R - .1 * s)} ${r1(bot)}Z`);
+  if (!pf && bot - sy > 1.8 * s) out += bkLn(bkL([L + .62 * s, sy + 1.05 * s], [L + .68 * s, bot]) + bkL([R - .62 * s, sy + 1.05 * s], [R - .68 * s, bot]));
+  out += bkKn(bkC(x, y, s));
+  const ojo = (cx, cy) => `<circle class="o" cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(s * .09)}"/>`;
+  if (cara === 'frente') out += ojo(x - .34 * s, y - .02 * s) + ojo(x + .34 * s, y - .02 * s);
+  else if (cara === '34') out += ojo(x + dir * .3 * s - .27 * s, y - .02 * s) + ojo(x + dir * .3 * s + .27 * s, y - .02 * s);
+  else if (pf) out += ojo(x + dir * .55 * s, y - .1 * s) + bkLn(bkL([x + dir * .97 * s, y - .24 * s], [x + dir * 1.24 * s, y + .15 * s], [x + dir * .93 * s, y + .3 * s]));
+  else out += bkLn(`M${r1(x - .8 * s)} ${r1(y + .58 * s)}Q${r1(x)} ${r1(y + .22 * s)} ${r1(x + .8 * s)} ${r1(y + .58 * s)}`);
+  // Las manos: saludando, o con lo que tiene (el celular, mirándolo)
+  const md = cara === 'frente' ? 1 : dir;
+  if (o.mano === 'arriba') {
+    const hx = bx + md * (hw + .25 * s), hy = y - .45 * s;
+    out += bkLn(bkL([bx + md * hw * .82, sy + .55 * s], [hx, hy])) + bkKn(bkC(hx, hy, .3 * s));
+  } else if (o.it) {
+    const hx = x + md * (o.mano === 'cara' ? .55 : .95) * s, hy = o.mano === 'cara' ? y + 1.7 * s : sy + 1.3 * s;
+    const d = bkItem(o.it, hx, hy, 14 * s);   // del tamaño que corresponde a su cabeza
+    out += bkLn(bkL([bx + md * hw * .7, sy + 2.4 * s], [hx, hy + .25 * s])) + `<path class="h2" d="${d}"/>` + bkKn(d) + bkKn(bkC(hx, hy + .1 * s, .3 * s));
+  }
+  return out;
+}
+// Plano amplio: toda la escena, de frente
+function bkAmplio(b, W, H, noche, id, E){
+  E = E || bkEscena(b, W, H, noche);
+  const n = E.gen.length;
+  const Q = E.gen.map(p => bkPalito(p, {P: E.P, dir: b.desde !== 'perfil' ? 0 : n > 1 ? (p.x < W / 2 ? 1 : -1) : 1, blur: p.n && p.n === b.adelante ? id + '-d' : ''}));
+  return {s: bkFondoCapas(E) + E.A + E.solos + Q.join('') + E.D, et: E.gen.map(p => [p.fg.head[0], p.fg.head[1] - p.fg.r - 4, p.n])};
+}
+// Plano medio o primer plano, de frente (o de perfil, o de espaldas): la misma escena, más cerca
+function bkCerca(b, W, H, noche, id){
+  const E1 = bkEscena(b, W, H, noche);
+  if (!E1.gen.length) return bkAmplio(b, W, H, noche, id, E1);
+  const prim = b.plano !== 'medio', vert = H / W > 1.5;
+  const foco = E1.gen.find(p => b.foco && p.n === b.foco) || (prim ? E1.gen[0] : null), set = foco ? [foco] : E1.gen;
+  const r0 = E1.gen[0].fg.r, x0 = Math.min(...set.map(p => p.x)), x1 = Math.max(...set.map(p => p.x));
+  let z = (prim ? (vert ? W : H) * .2 : (vert ? W * .155 : H * .11)) / r0;   // plano medio: de la cintura para arriba
+  if (!foco) z = Math.min(z, W * .96 / (x1 - x0 + 4.6 * r0));
+  if (z < 1.3) return bkAmplio(b, W, H, noche, id, E1);
+  const E = bkEscena(b, W * z, H * z, noche, true), fp = set.map(p => E.gen[E1.gen.indexOf(p)]);
+  const ox = (Math.min(...fp.map(p => p.x)) + Math.max(...fp.map(p => p.x))) / 2 - W / 2, oy = fp[0].fg.head[1] - H * (prim ? .42 : vert ? .4 : .33);
+  const enteros = E.gy - oy < H - 4;   // si se les ven los pies, van de cuerpo entero
+  const cara = b.desde === 'atras' ? 'atras' : b.desde === 'perfil' ? 'perfil' : 'frente', n = E.gen.length;
+  const Q = E.gen.map((p, i) => enteros ? bkPalito(p, {P: E.P, dir: cara === 'perfil' ? (n > 1 && i >= n / 2 ? -1 : 1) : 0})
+    : `<g>${bkBusto(p.fg.head[0], p.fg.head[1], p.fg.r, oy + H + 4, {cara, dir: n > 1 && i >= n / 2 ? -1 : 1, it: p.it, mano: p.mano})}</g>`);
+  const fondo = prim ? `<g filter="url(#${id}-f)">${bkFondoCapas(E)}</g>` : bkFondoCapas(E);   // de muy cerca, el fondo se ve borroso
+  return {s: bkTr(ox, oy, fondo + E.A + E.solos + Q.join('') + E.D), et: E.gen.map(p => [p.fg.head[0] - ox, p.fg.head[1] - p.fg.r - 4 - oy, p.n])};
+}
+// Desde el perfil o sobre el hombro de alguien: esa persona adelante, grande y desenfocada; la otra, en foco
+function bkHombro(b, W, H, noche, id){
+  const E1 = bkEscena(b, W, H, noche), G = E1.gen, n = G.length;
+  let iX = G.findIndex(p => p.n && p.n === b.adelante);
+  if (iX < 0) iX = b.foco ? G.findIndex(p => p.n !== b.foco) : 1;
+  let iY = G.findIndex((p, i) => i !== iX && p.n && p.n === b.foco);
+  if (iY < 0) iY = G.findIndex((p, i) => i !== iX);
+  const vert = H / W > 1.5, prim = b.plano === 'primer' || b.plano === 'detalle';
+  const sY = (prim ? 1.55 : 1) * (vert ? W * .13 : H * .12), sX = sY * (prim ? 1.9 : 2.4);   // el de adelante, mucho más cerca
+  const z = Math.max(1.6, sY / G[0].fg.r * .9), E = bkEscena(b, W * z, H * z, noche, true);
+  const ox = (E.gen[iX].x + E.gen[iY].x) / 2 - W / 2, oy = E.gen[iY].fg.head[1] - H * .36;
+  const xY = W * (vert ? .4 : .37), yY = H * (prim ? .4 : .36), xX = W - sX * (vert ? .15 : .35), yX = H * (vert ? .5 : .56);
+  const resto = G.map((p, i) => i === iX || i === iY ? '' : bkBusto(W * (.62 + .1 * ((i % 3) - 1)), yY + sY * .2, sY * .8, H + 4, {cara: '34', dir: -1})).join('');
+  const mesa = ['mesa', 'escritorio', 'barra', 'mostrador'].includes(E1.ancla) ? bkKn(`M-2 ${r1(H * .86)}H${r1(W + 2)}V${r1(H + 2)}H-2Z`) : '';
+  const pY = G[iY], pX = G[iX];
+  return {s: `<g filter="url(#${id}-f)">${bkTr(ox, oy, bkFondoCapas(E))}</g><g class="x">${resto}</g>`
+      + bkBusto(xY, yY, sY, H + 4, {cara: '34', dir: 1, it: pY.it, mano: pY.mano}) + mesa
+      + `<g class="dz" filter="url(#${id}-d)">${bkBusto(xX, yX, sX, H + 4, {cara: b.desde === 'perfil' ? 'perfil' : 'atras', dir: -1})}</g>`,
+    et: [[xY, yY - sY - 4, pY.n], [xX - sX * .3, yX - sX - 4, pX.n]]};
+}
+// Detalle: la cosa bien de cerca (en la mano, en la mesa, o el timbre de una puerta) y el lugar borroso atrás
+const BK_ALTO = {celular: [9, -2.5], copa: [14, -5], taza: [9, -4], botella: [17, -6.5], papel: [13, -5.5], regalo: [17, -2.3], caja: [12, -1], bolsa: [19, 6.8], microfono: [15, -6.5]};
+function bkDetalle(b, W, H, noche, id){
+  const k = b.detalle || b.cosas.find(c => BK_MANO.includes(c)) || (b.cosas.includes('puerta') ? 'puerta' : '') || b.cosas.find(c => c === 'plato' || c === 'notebook') || '';
+  if (!k || !(BK_ALTO[k] || ['puerta', 'plato', 'notebook'].includes(k))) return null;
+  const m = Math.min(W, H), cx = W / 2, E = bkEscena(b, W * 3, H * 3, noche, true);
+  const fondo = `<g filter="url(#${id}-f)">${bkTr(E.W / 2 - W / 2, E.gy - E.P * .55 - H / 2, bkFondoCapas(E))}</g>`;
+  if (k === 'puerta') {   // un dedo tocando el timbre
+    const v = m / 100, y = H * .5, jx = W * (W > H ? .26 : .14);
+    return {s: fondo + bkKn(bkR(-2, -2, jx, H + 4)) + bkLn(bkL([jx - 5 * v, -2], [jx - 5 * v, H + 2]))
+      + bkKn(bkRR(cx - 9 * v, y - 15 * v, 18 * v, 30 * v, 3 * v)) + bkLn(bkC(cx, y - 4 * v, 5 * v) + bkC(cx, y - 4 * v, 2.6 * v) + bkL([cx - 4 * v, y + 6 * v], [cx + 4 * v, y + 6 * v]) + bkL([cx - 4 * v, y + 9 * v], [cx + 4 * v, y + 9 * v]))
+      + bkKn(`M${r1(cx + 36 * v)} ${r1(y - 9 * v)}L${r1(W + 4)} ${r1(y + 6 * v)}V${r1(y + 40 * v)}L${r1(cx + 32 * v)} ${r1(y + 11 * v)}Z`)
+      + bkKn(bkRR(cx + 14 * v, y - 10 * v, 25 * v, 21 * v, 7 * v)) + bkKn(bkRR(cx + 2 * v, y - 7 * v, 19 * v, 6.4 * v, 3.2 * v))
+      + bkLn(bkL([cx + 22 * v, y + 1 * v], [cx + 34 * v, y + 1 * v]) + bkL([cx + 22 * v, y + 5.5 * v], [cx + 34 * v, y + 5.5 * v])), et: []};
+  }
+  if (k === 'plato' || k === 'notebook') {   // sobre la mesa
+    const P = m * .44 / (k === 'plato' ? 9 : 19) * 100, ty = H * (k === 'plato' ? .6 : .7);
+    return {s: fondo + bkKn(`M-2 ${r1(ty)}H${r1(W + 2)}V${r1(H + 2)}H-2Z`) + bkKn(bkItem(k, cx, ty, P)), et: []};
+  }
+  const [alto, cen] = BK_ALTO[k], P = m * .44 / alto * 100, u = P / 100, gx = cx, gy = H * .47 - cen * u;
+  const brazo = `M${r1(gx - 4 * u)} ${r1(gy + 3 * u)}L${r1(gx - 8 * u)} ${r1(H + 4)}H${r1(gx + 3.5 * u)}L${r1(gx + 4 * u)} ${r1(gy + 3 * u)}Z`;
+  return {s: fondo + bkKn(bkItem(k, gx, gy, P)) + bkKn(brazo) + bkKn(bkRR(gx - 4.6 * u, gy - 2.2 * u, 9.2 * u, 6.6 * u, 2.6 * u))
+    + bkLn(bkL([gx - 2.6 * u, gy - 2.2 * u], [gx - 2.6 * u, gy + .2 * u]) + bkL([gx - .2 * u, gy - 2.2 * u], [gx - .2 * u, gy + .2 * u]) + bkL([gx + 2.2 * u, gy - 2.2 * u], [gx + 2.2 * u, gy + .2 * u])), et: []};
+}
+// Vistas desde arriba
+function bkArriba(k, x, y, s){
+  switch (k) {
+    case 'copa': case 'botella': return bkKn(bkC(x, y, 3.6 * s)) + bkLn(bkC(x, y, 2.2 * s));
+    case 'taza': return bkLn(bkL([x + 3.4 * s, y - 1.2 * s], [x + 5.6 * s, y - 1.2 * s], [x + 5.6 * s, y + 1.2 * s], [x + 3.4 * s, y + 1.2 * s])) + bkKn(bkC(x, y, 3.6 * s)) + bkLn(bkC(x, y, 2.6 * s));
+    case 'plato': return bkKn(bkC(x, y, 7 * s)) + bkLn(bkC(x, y, 5 * s) + bkC(x - 1.6 * s, y - 1 * s, 1.3 * s) + bkC(x + 1.8 * s, y + .4 * s, 1.3 * s) + bkC(x - .2 * s, y + 2 * s, 1.3 * s));
+    case 'celular': return bkKn(bkRR(x - 2.8 * s, y - 5 * s, 5.6 * s, 10 * s, 1.2 * s)) + bkLn(bkR(x - 2 * s, y - 3.8 * s, 4 * s, 7.6 * s));
+    case 'notebook': return bkKn(bkR(x - 9 * s, y - 8 * s, 18 * s, 2.2 * s)) + bkKn(bkR(x - 9 * s, y - 5.8 * s, 18 * s, 12 * s)) + bkLn(bkR(x - 7 * s, y - 4 * s, 14 * s, 5 * s) + bkR(x - 3 * s, y + 2 * s, 6 * s, 3 * s));
+    case 'papel': return bkKn(bkR(x - 4.5 * s, y - 6 * s, 9 * s, 12 * s)) + bkLn(bkL([x - 3 * s, y - 3 * s], [x + 3 * s, y - 3 * s]) + bkL([x - 3 * s, y], [x + 3 * s, y]) + bkL([x - 3 * s, y + 3 * s], [x + 1 * s, y + 3 * s]));
+    case 'regalo': return bkKn(bkR(x - 5 * s, y - 5 * s, 10 * s, 10 * s)) + bkLn(bkL([x, y - 5 * s], [x, y + 5 * s]) + bkL([x - 5 * s, y], [x + 5 * s, y]) + bkC(x - 1.3 * s, y - 1.3 * s, 1.3 * s) + bkC(x + 1.3 * s, y - 1.3 * s, 1.3 * s));
+    case 'caja': return bkKn(bkR(x - 6 * s, y - 5 * s, 12 * s, 10 * s)) + bkLn(bkL([x, y - 5 * s], [x, y + 5 * s]));
+    case 'bolsa': return bkKn(bkR(x - 6 * s, y - 3.5 * s, 12 * s, 7 * s)) + bkLn(`M${r1(x - 3 * s)} ${r1(y - 3.5 * s)}q${r1(3 * s)} ${r1(-4 * s)} ${r1(6 * s)} 0`);
+    case 'microfono': return bkLn(bkL([x, y], [x + 4 * s, y + 6 * s])) + bkKn(bkC(x, y, 2 * s));
+  }
+  return '';
+}
+// Una persona vista desde arriba: los hombros, la cabeza y los brazos hacia adelante. rot: hacia dónde mira, en grados
+function bkDesdeArriba(x, y, s, rot){
+  const brazos = bkL([-3.7 * s, -.6 * s], [-3.1 * s, -6.2 * s]) + bkL([3.7 * s, -.6 * s], [3.1 * s, -6.2 * s]);
+  return `<g transform="translate(${r1(x)} ${r1(y)}) rotate(${rot})">${bkLn(brazos)}${bkKn(bkC(-3.1 * s, -6.6 * s, .9 * s) + bkC(3.1 * s, -6.6 * s, .9 * s))}`
+    + `${bkKn(`M${r1(-4.6 * s)} 0a${r1(4.6 * s)} ${r1(2.3 * s)} 0 1 0 ${r1(9.2 * s)} 0a${r1(4.6 * s)} ${r1(2.3 * s)} 0 1 0 ${r1(-9.2 * s)} 0z`)}${bkKn(bkC(0, .3 * s, 2.4 * s))}</g>`;
+}
+// Desde arriba (cenital): la mesa con lo que hay encima y la gente alrededor, o la gente en el piso
+function bkCenital(b, W, H){
+  const vert = H / W > 1.5, s = Math.min(W, H) / 60, et = [];
+  const items = b.cosas.filter(c => BK_MANO.includes(c) || c === 'plato' || c === 'notebook').slice(0, 4);
+  const mesa = items.length || b.cosas.some(c => ['mesa', 'escritorio', 'barra', 'mostrador'].includes(c));
+  const G = b.gente.slice(0, 4), n = G.length;
+  let out = '';
+  if (mesa) {
+    const tx = W * .12, ty = H * (vert ? .22 : .16), tw = W * .76, th = H * (vert ? .56 : .68);
+    out += bkKn(bkRR(tx, ty, tw, th, 3 * s)) + `<g class="f">${bkLn(bkL([tx + tw * .1, ty + th * .25], [tx + tw * .42, ty + th * .25]) + bkL([tx + tw * .58, ty + th * .78], [tx + tw * .9, ty + th * .78]))}</g>`;
+    const lug = [[[.5, 1]], [[.5, 1], [.5, 0]], [[.3, 1], [.7, 1], [.5, 0]], [[.3, 1], [.7, 1], [.3, 0], [.7, 0]]][n - 1] || [];
+    // lo que hay en la mesa, repartido (si hay gente, cerca de sus manos)
+    items.forEach((k, i) => {
+      const fx = items.length === 1 ? .5 : .22 + .56 * i / (items.length - 1), fy = items.length > 2 ? (i % 2 ? .38 : .62) : .5;
+      out += bkArriba(k, tx + tw * fx, ty + th * fy, s);
+    });
+    lug.forEach(([fx, abajo], i) => {
+      const x = tx + tw * fx, y = abajo ? ty + th + 1.2 * s : ty - 1.2 * s;
+      out += bkDesdeArriba(x, y, s * 1.1, abajo ? 0 : 180); et.push([x, abajo ? y - 4 * s : y - 4 * s, G[i].n]);
+    });
+  } else {
+    out += `<g class="f">${bkLn([.2, .5, .8].map((f, i) => bkL([W * .08 + i * 7 * s, H * f], [W * .08 + i * 7 * s + 14 * s, H * f])).join('') + bkL([W * .7, H * .3], [W * .86, H * .3]))}</g>`;
+    G.forEach((p, i) => { const x = W / 2 + (i - (n - 1) / 2) * 13 * s, y = H * .52 + (i % 2 ? 5 * s : -5 * s); out += bkDesdeArriba(x, y, s * 1.3, 0); et.push([x, y - 6 * s, p.n]); });
+  }
+  for (let k = 0; k < Math.min(b.extras || 0, 4); k++) out += `<g class="x">${bkDesdeArriba(W * (k % 2 ? .9 : .1), H * (.15 + .7 * (k >> 1)), s * .9, k % 2 ? -90 : 90)}</g>`;
+  return {s: out, et};
+}
+// La cámara se mueve: una flecha de costado, o hacia adentro / afuera desde las esquinas
+function bkMueve(m, W, H){
+  if (!m) return '';
+  const s = Math.min(W, H) / 100;
+  const flecha = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), l = 5 * s;
+    return bkL([x1, y1], [x2, y2]) + bkL([x2 - l * Math.cos(a - .5), y2 - l * Math.sin(a - .5)], [x2, y2], [x2 - l * Math.cos(a + .5), y2 - l * Math.sin(a + .5)]); };
+  let d = '';
+  if (m === 'izq' || m === 'der') { const y = H - 7 * s, a = W / 2 - 14 * s, c = W / 2 + 14 * s; d = m === 'der' ? flecha(a, y, c, y) : flecha(c, y, a, y); }
+  else [[0, 0], [W, 0], [0, H], [W, H]].forEach(([x, y]) => {
+    const dx = x ? -1 : 1, dy = y ? -1 : 1, p = [x + dx * 6 * s, y + dy * 6 * s], q = [x + dx * 15 * s, y + dy * 15 * s];
+    d += m === 'acerca' ? flecha(p[0], p[1], q[0], q[1]) : flecha(q[0], q[1], p[0], p[1]);
+  });
+  return `<path class="h" d="${d}"/><path class="mva" d="${d}"/>`;
+}
+let BKN = 0;
+function bocetoSVG(g, b, noche, o = {}){
+  const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'];
+  const id = 'bk' + (++BKN), n = b.gente.length;
+  let r = null;
+  if (b.desde === 'arriba') r = bkCenital(b, W, H);
+  else if (b.plano === 'detalle') r = bkDetalle(b, W, H, noche, id);
+  if (!r && n >= 2 && (b.adelante || b.desde === 'hombro' || b.desde === 'perfil' && b.plano !== 'amplio')) r = bkHombro(b, W, H, noche, id);
+  if (!r && b.plano !== 'amplio') r = bkCerca(b, W, H, noche, id);
+  if (!r) r = bkAmplio(b, W, H, noche, id);
+  const m = Math.min(W, H);
+  // Con o.etiquetas, el nombre arriba de cada persona: para que la IA revise el dibujo
+  let et = '';
+  if (o.etiquetas) {   // si dos nombres quedan muy juntos, uno va más arriba para que no se pisen
+    const L = r.et.filter(x => x[2]).map(([x, y, t]) => ({x: Math.min(W - 26, Math.max(26, x)), y: Math.max(12, y), t})).sort((a, c) => a.x - c.x);
+    L.forEach((l, i) => { const a = L[i - 1]; if (a && l.x - a.x < (a.t.length + l.t.length) * 3.4 + 6 && Math.abs(l.y - a.y) < 12) l.y = Math.max(12, a.y - 13) === a.y ? a.y + 13 : a.y - 13; });
+    et = L.map(l => `<text class="et" x="${r1(l.x)}" y="${r1(l.y)}" text-anchor="middle">${esc(l.t)}</text>`).join('');
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Boceto de la escena"><defs><filter id="${id}-d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${r1(m / 110)}"/></filter>`
+    + `<filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${r1(m / 260)}"/></filter></defs>${r.s}${bkMueve(b.mueve, W, H)}${et}</svg>`;
+}
+// Lo que dice debajo del dibujo: el plano, en palabras simples
+function bkTexto(b){
+  const o = [], pl = {amplio: 'Plano amplio', medio: 'Plano medio', primer: 'Primer plano', detalle: 'Detalle'}[b.plano] || '';
+  if (b.desde === 'arriba') o.push('Desde arriba');
+  else if (pl) o.push(pl + ((b.plano === 'primer' || b.plano === 'medio') && b.foco && !b.adelante ? ` de ${b.foco}` : ''));
+  if (b.desde === 'perfil') o.push(b.adelante ? `Desde el perfil de ${b.adelante}` : 'De perfil');
+  else if (b.desde === 'hombro') o.push(b.adelante ? `Sobre el hombro de ${b.adelante}` : 'Sobre el hombro');
+  else if (b.desde === 'atras') o.push('Desde atrás');
+  if (b.foco && b.adelante) o.push(`Foco en ${b.foco}`);
+  const mv = {izq: 'Cámara en movimiento', der: 'Cámara en movimiento', acerca: 'La cámara se acerca', aleja: 'La cámara se aleja'}[b.mueve];
+  if (mv) o.push(mv);
+  return o.join(' · ');
+}
+// "Igual a la escena 1": el dibujo es el de esa escena
+function bkRef(g, e){
+  let r = e;
+  if (!e.bkIgual && igualNum(e.imagen)) { const x = g.escenas[igualNum(e.imagen) - 1]; if (x && x !== e) r = x; }
+  for (let k = 0; k < 4 && r.bkIgual; k++) { const x = byId(g.escenas, r.bkIgual); if (!x || x === r || x === e) break; r = x; }
+  return r;
+}
+function bkDe(g, e){
+  const r = bkRef(g, e), b = limpiaBoceto(r.boceto);
+  if (!b) return bocetoAuto(g, r);
+  // Dibujos de antes, sin cámara: la cámara sale del plano de la escena
+  if (r.boceto.plano == null) Object.assign(b, camAuto(g, r, b.gente.map(p => p.n).filter(Boolean)));
+  return b;
 }
 const fmtBk = f => f === '16:9' ? 'h' : f === '9:16' ? 'v' : 's';
-function bocetoHTML(g, e){
-  if (e.tomas.length && e.tomas.every(t => { const p = byId(g.planos, t.plano); return p && NO_SE_GRABA.includes(p.enc); })) return '';   // gráfica o archivo: no hay nada que dibujar
-  const b = limpiaBoceto(e.boceto) || bocetoAuto(g, e);
+function bocetoHTML(g, e, o = {}){
+  const r = bkRef(g, e);
+  if (r === e && e.tomas.length && e.tomas.every(t => { const p = byId(g.planos, t.plano); return p && NO_SE_GRABA.includes(p.enc); })) return '';   // gráfica o archivo: no hay nada que dibujar
+  let b = bkDe(g, e);
   if (!b) return '';
-  const who = b.gente.slice(0, b.fondo === 'auto' ? 2 : 5).map(p => `<span class="esc__p" style="--c:${spkC(p.n)}">${esc(p.n)}</span>`).join('');
-  return `<figure class="bk"><div class="bk__fr">${bocetoSVG(g, b, e.dn === 'NOCHE')}</div>${who ? `<figcaption class="bk__who">${who}</figcaption>` : ''}</figure>`;
+  b = bkListo(b);
+  const svg = bocetoSVG(g, b, r.dn === 'NOCHE');
+  if (o.mini) return `<div class="bk bk--mini" aria-hidden="true"><div class="bk__fr">${svg}</div></div>`;
+  const txt = [r !== e ? `Como en la escena ${g.escenas.indexOf(r) + 1}` : '', bkTexto(b)].filter(Boolean).join(' · ');
+  return `<figure class="bk"><div class="bk__fr">${svg}</div>${txt ? `<figcaption class="bk__cap">${esc(txt)}</figcaption>` : ''}</figure>`;
+}
+// El dibujo como imagen (fondo blanco, con los nombres), para que la IA lo mire y diga si tiene sentido
+const BK_CSS_PNG = 'svg{fill:none;stroke:#111;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.k{fill:#fff}.o{fill:#111;stroke:none}.h{stroke:#fff;stroke-width:5}'
+  + '.h2{stroke:#fff;stroke-width:3.5}.f{opacity:.45}.f .t2{opacity:.6}.f .luz{fill:#c90;stroke:none}.f .haz{stroke-dasharray:2 4}.pa{opacity:.6}.s{opacity:.8}.x{opacity:.45}'
+  + '.dz{opacity:.6}.dz path,.dz circle{stroke-width:2.6}.mva{stroke:#c90;stroke-width:2}.et{fill:#d00;stroke:#fff;stroke-width:3;paint-order:stroke;font:700 11px sans-serif}';
+function bkPNG(g, e){
+  return new Promise(res => {
+    try {
+      const b = bkDe(g, e); if (!b) return res('');
+      const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'], k = 2;
+      const svg = bocetoSVG(g, bkListo(b), bkRef(g, e).dn === 'NOCHE', {etiquetas: true})
+        .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${W * k}" height="${H * k}" `)
+        .replace(/<defs>/, `<style>${BK_CSS_PNG}</style><rect x="0" y="0" width="${W}" height="${H}" fill="#fff" stroke="none"/><defs>`);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/png').split(',')[1] || '');
+      };
+      img.onerror = () => res('');
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    } catch (err) { res(''); }
+  });
 }
 function escenaCli(g, e, i, o){
   const w = lugarOf(e), out = [];
@@ -2024,9 +2434,9 @@ function rodToma(g, e, ei, t, ti, ck){
   </div>`;
 }
 function rodEsc(g, e, ei, ck){
-  const w = lugarOf(e);
+  const w = lugarOf(e), bk = bocetoHTML(g, e, {mini: true});
   return `<section class="rs" id="rod-${e.id}">
-    <header class="rs__head"><div class="rs__t"><span class="lbl">Escena ${ei + 1}</span><h3>${esc(e.titulo) || `Escena ${ei + 1}`}</h3>${w ? `<span class="rs__w">${esc(w)}</span>` : ''}</div>${lapiz('esc-edit', `data-esc="${e.id}"`, 'Editar la escena: nombre, lugar, interior o exterior')}</header>
+    <header class="rs__head${bk ? ` rs__head--bk bk-${fmtBk(g.formato)}` : ''}">${bk}<div class="rs__t"><span class="lbl">Escena ${ei + 1}</span><h3>${esc(e.titulo) || `Escena ${ei + 1}`}</h3>${w ? `<span class="rs__w">${esc(w)}</span>` : ''}</div>${lapiz('esc-edit', `data-esc="${e.id}"`, 'Editar la escena: nombre, lugar, interior o exterior')}</header>
     ${e.tomas.length ? e.tomas.map((t, ti) => rodToma(g, e, ei, t, ti, ck)).join('') : '<p class="rs__vacia">Esta escena todavía no está organizada.</p>'}
   </section>`;
 }
@@ -2278,7 +2688,10 @@ function setBind(path, val){
     }
   } else {
     const [k, a, b, c] = path.split(':');
-    if (k === 'e') { const e = byId(g.escenas, a); if (e) { e[b] = val; if (b === 'borrador') refreshEstado(e); } }
+    if (k === 'e') {
+      const e = byId(g.escenas, a);
+      if (e) { e[b] = val; if (b === 'imagen') igualDeImagen(g, e); if (b === 'borrador' || b === 'imagen') refreshEstado(e); }
+    }
     else if (k === 't') {
       const e = byId(g.escenas, a), t = e && byId(e.tomas, b);
       if (t) {
@@ -2575,7 +2988,9 @@ async function unpack(s){
 }
 function slim(g){
   const c = clone(g); delete c.links;
-  c.escenas.forEach(e => { delete e.borrador; delete e.org; e.tomas.forEach(t => { if (!t.dur) delete t.dur; if (t.trans === 'corte') delete t.trans; }); });
+  // Tu "Imagen" no viaja en el link: el dibujo que armó con ella va ya hecho, así el cliente ve lo mismo que vos
+  c.escenas.forEach(e => { if (String(e.imagen || '').trim() && !e.boceto && !e.bkIgual) { const b = bocetoAuto(c, e); if (b) e.boceto = b; } });
+  c.escenas.forEach(e => { delete e.borrador; delete e.org; delete e.imagen; delete e.orgImg; delete e.bkIgualTxt; e.tomas.forEach(t => { if (!t.dur) delete t.dur; if (t.trans === 'corte') delete t.trans; }); });
   return c;
 }
 /* Links cortos y vivos: chrismihura.com/guiones/?g=<código>. El código es largo y al azar,
