@@ -1162,3 +1162,7 @@ body.paper .whl__band{background:rgba(21,18,10,.06)}
 .whl__i>span{display:block;will-change:transform,opacity}
 .whl__sep{position:relative;font-size:21px;font-weight:600;line-height:1;margin-top:-3px;color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.whl,.sw i,.cal__grid{transition:none;animation:none}}
+
+/* Cada actor en lo que se ve / lo que pasa: su punto de color, el mismo que en sus diálogos */
+.pj{font-weight:600;color:var(--ink);white-space:nowrap}
+.pj::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c,var(--ink3));margin:0 5px 0 1px;vertical-align:middle;transform:translateY(-1px)}

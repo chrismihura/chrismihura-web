@@ -83,7 +83,7 @@ const NEC = [
   {id:'vestuario', n:'Vestuario', ph:'Ej.: remeras lisas, sin logos'},
 ];
 const PCOL = ['#FFD600','#FF8A5B','#7FD1C7','#B9A3FF','#F59AC0','#9BD86B','#F2B84B','#6FB7FF','#E6DCC0','#FF6F91'];
-const SCOL = ['#FFD600','#7FD1C7','#FF8A5B','#B9A3FF','#9BD86B','#F59AC0','#6FB7FF','#F2B84B'];
+const SCOL = ['#FFD600','#7FD1C7','#FF8A5B','#B9A3FF','#9BD86B','#F59AC0','#6FB7FF','#F2B84B','#FF6F91','#4FD1A5','#E6DCC0','#C792EA'];
 const WPS = 2.6;           // palabras por segundo al leer en voz alta
 const SIN_TEXTO = 2;       // segundos estimados para una toma sin texto
 const NO_SE_GRABA = ['arch','graf'];
@@ -367,7 +367,9 @@ function inl(s, showInt){
 const trimGaps = h => h.replace(/^(<div class="ln-gap"><\/div>)+|(<div class="ln-gap"><\/div>)+$/g, '');
 
 let LET = new Map(), SPK = new Map();
-const spkC = who => (SPK.get(String(who || 'Voz en off').toLowerCase()) || {}).c || 'var(--ink3)';
+// un mismo nombre con o sin tilde, o con otras mayúsculas, es la misma persona
+const kNom = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const spkC = who => (SPK.get(kNom(who || 'Voz en off')) || {}).c || 'var(--ink3)';
 
 const TAGCLI = {SFX: 'Sonido', Texto: 'En pantalla'};
 const tagN = (tag, o) => (o.cli && TAGCLI[tag]) || tag;
@@ -406,7 +408,7 @@ function fmtVideo(text, o = {}){
       done = true; break;
     }
     if (done) continue;
-    const b = inl(line, o.int);
+    const b = conPj(inl(line, o.int));
     if (b) out += `<p class="ln">${b}</p>`;
   }
   return trimGaps(out);
@@ -448,17 +450,52 @@ function letters(g){
   for (const p of g.planos) if (!m.has(p.id)) m.set(p.id, L(i++));
   return m;
 }
+/* El elenco: los que hablan, los anotados en "Personas" y los que actúan sin hablar ("Anita tira facha…").
+   Cada uno con su color, el mismo en todo el guion. */
+const GENERICO = /^(actor|actriz|actores|actrices|extra|extras|cadete|cadetes|persona|personas|gente|amigo|amiga|amigos|amigas|cliente|clientes|modelo|modelos|equipo|p[uú]blico|due[ñn]o|due[ñn]a|chico|chica|chicos|chicas|nene|nena|ni[ñn]o|ni[ñn]a|ni[ñn]os|hombre|mujer|hombres|mujeres|se[ñn]or|se[ñn]ora|mozo|moza|vendedor|vendedora|invitado|invitada|invitados|voz|locutor|locutora|conductor|conductora|grupo|todos|todas|quien|un|una|unos|unas|el|la|los|las|\d+)$/i;
+function nombresDe(t){
+  return String(t || '').replace(/\[[^\]]*\]/g, ' ').split(/,|;|\s+y\s+|\s+e\s+|\//).map(x => x.split(/\s*[(:\-–—]/)[0].trim())
+    .filter(n => { const w = n.split(/\s+/); return n.length >= 2 && w.length <= 2 && w.every(x => /^[A-ZÁÉÍÓÚÑ]/.test(x)) && !GENERICO.test(w[0]); });
+}
+// Palabras que pueden empezar una acción pero no son una persona
+const NO_PJ = new Set(('la el los las un una unos unas lo le les se al del de en con sin por para desde hacia sobre entre tras mientras cuando luego despues antes entonces ahora aca ahi alli aqui todo toda todos todas ambos ambas cada otro otra otros otras nadie alguien ella ellos ellas nosotros yo vos tu su sus mi mis este esta estos estas ese esa esos esas esto eso aquel aquella '
+  + 'escenas primer primero primera segundo segunda tercer ultimo ultima plano planos camara camaras close insert inserto insertos corte toma tomas detalle detalles texto textos fondo video videos imagen imagenes musica sonido sonidos logo fade fundido flashback flashbacks transicion zoom paneo travelling dron drone vista escena final fin inicio comienza empieza termina aparece aparecen vuelve vuelven sigue siguen entra entran sale salen llega llegan hay es son estan vemos ves muestra muestran grabado grabada grabados igual mismo misma tambien y pero si no muy mas menos tal gente personas cliente clientes actor actriz actores actrices cadete mano manos celular puerta calle mesa ambiente pantalla grafica graficas animacion montaje secuencia slow timelapse cartel subtitulo subtitulos voz off broll titulo titulos placa placas foto fotos producto productos pedido local frente afuera adentro arriba abajo despacio rapido lento lenta nota ojo definir idea opcion contraplano general medio americano picado contrapicado cenital over shot pov solo sola juntos juntas').split(' '));
+const DESPUES_NO = new Set('el la los las un una unos unas al del de en con sin por para a desde hacia sobre entre que y e o u lo le les mi su sus tu este esta ese esa todo toda todos todas otro otra muy mas up shot of the plano camara mientras cuando como tambien'.split(' '));
+function nombresAccion(g){
+  const cand = new Map(), L = '[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+';
+  const re = new RegExp(`^(${L}(?:\\s*(?:,|\\by\\b|\\be\\b)\\s*${L})*)\\s+([a-záéíóúñü]+)`);
+  g.escenas.forEach(e => e.tomas.forEach(t => String(t.video || '').split(/\n|(?<=[.!?…])\s+/).forEach(raw => {
+    const l = sinPlano(raw).replace(/^[\s\-–—•*"“'(]+/, '');
+    // después del nombre viene lo que hace: "Anita tira", "Agus se acerca", "Facu no entiende"
+    const m = l.match(re); if (!m || DESPUES_NO.has(kNom(m[2])) || !/^(se|no|ya|recien|tambien)$|(a|e|o|an|en|ia|ian)$/.test(kNom(m[2])) || /[^aeiouáéíóú]o$/.test(m[2]) && !/ó$/.test(m[2])) return;
+    m[1].split(/\s*(?:,|\by\b|\be\b)\s*/).forEach(n => {
+      const k = kNom(n); if (!n || NO_PJ.has(k) || GENERICO.test(n) || /(ando|iendo|ados|idos|adas|idas)$/.test(k)) return;
+      cand.set(k, {name: n, c: (cand.get(k) || {c: 0}).c + 1});
+    });
+  })));
+  // un verbo en plural ("Caminan juntos") se parece a un nombre: esos cuentan solo si aparecen más de una vez
+  return [...cand.values()].filter(x => !/(an|en)$/.test(kNom(x.name)) || x.c > 1).map(x => x.name);
+}
 function speakers(g){
   const m = new Map(); let i = 0;
-  for (const l of dialogs(g)) {
-    if (l.k === 'dlg' || l.k === 'vo') {
-      const name = l.who || 'Voz en off', k = name.toLowerCase();
-      if (!m.has(k)) m.set(k, {name, c: SCOL[i++ % SCOL.length]});
-    }
-  }
+  const add = name => { const k = kNom(name); if (k && !m.has(k)) m.set(k, {name, c: SCOL[i++ % SCOL.length]}); };
+  for (const l of dialogs(g)) if (l.k === 'dlg' || l.k === 'vo') add(l.who || 'Voz en off');
+  ((g.necesitamos || {}).personas || []).forEach(it => nombresDe(it.t).forEach(add));
+  nombresAccion(g).forEach(add);
   return m;
 }
-function prep(g){ LET = letters(g); SPK = speakers(g); }
+/* Cada persona del elenco, con su color, también cuando aparece en lo que se ve */
+let CAST_RE = null;
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function castRe(){
+  const ns = [...SPK.values()].map(x => x.name).filter(n => n.length >= 3 && !/^(voz en off|pregunta)$/i.test(n)).sort((a, b) => b.length - a.length);
+  return ns.length ? new RegExp(`(?<![\\p{L}\\d])(${ns.map(n => reEsc(esc(n))).join('|')})(?![\\p{L}\\d])`, 'giu') : null;
+}
+function conPj(html){
+  if (!CAST_RE || !html) return html;
+  return html.split(/(<[^>]+>)/).map(part => part.startsWith('<') ? part : part.replace(CAST_RE, m => `<b class="pj" style="--c:${spkC(m)}">${m}</b>`)).join('');
+}
+function prep(g){ LET = letters(g); SPK = speakers(g); CAST_RE = castRe(); }
 function pruneUnused(g){
   const used = new Set(); g.escenas.forEach(e => e.tomas.forEach(t => t.plano && used.add(t.plano)));
   const before = g.planos.length; g.planos = g.planos.filter(p => used.has(p.id));
@@ -1474,7 +1511,7 @@ function escenaCli(g, e, i, o){
     String(video || '').split('\n').forEach(raw => {
       const l = sinPlano(raw).trim(); if (!l) return;
       const m = l.match(/^([^:\[\]()*]{1,22}?)\s*:\s*(.*)$/), tg = m && TAGS.find(([re]) => re.test(m[1].trim()));
-      const h = inl(tg ? m[2] : l, o.int); if (!h) return;
+      const h = tg ? inl(m[2], o.int) : conPj(inl(l, o.int)); if (!h) return;
       const k = normTxt(l); if (k && k === ult) return;   // la misma acción en dos tomas seguidas: una sola vez
       ult = k; soltar();
       out.push(tg ? `<div class="ln tag"><span class="pill">${esc(tagN(tg[1], o))}</span><span class="say">${h}</span></div>` : `<p class="cu__acc">${h}</p>`);
