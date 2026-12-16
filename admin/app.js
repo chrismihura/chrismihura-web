@@ -1608,7 +1608,8 @@ function vRodaje(g){ return `<article class="doc doc--narrow">${rodajeHTML(g)}</
 /* Todo lo que se dice, en orden, escena por escena: el machete para pasarle la letra a cada actor.
    Sale de las tomas; si una escena todavía no está organizada (o cambió el texto después), sale de
    lo que escribiste. También toma los diálogos que quedaron en "lo que se ve" por error. */
-const habla = l => (l.k === 'dlg' || l.k === 'vo' || l.k === 'q') && String(l.body).trim();
+const NO_HABLA = /^(c[aá]mara|encuadre|plano|toma|tomas|escena|detalle|inserto|lugar|locaci[oó]n|luz|luces|foco|lente|[aá]ngulo|movimiento|transici[oó]n|corte|video|imagen|acci[oó]n|fondo|ambiente|gr[aá]fica|fin|final|inicio|nota|notas|ojo|exterior|interior|ext|int|d[ií]a|noche|primer plano|plano general|plano medio)\b/i;
+const habla = l => (l.k === 'dlg' || l.k === 'vo' || l.k === 'q') && String(l.body).trim() && !(l.k === 'dlg' && NO_HABLA.test(String(l.who || '').trim()));
 function dialogs(g){
   const out = [];
   const add = (e, ei, l) => out.push({e, ei, k: l.k, who: l.k === 'q' ? 'Pregunta' : (l.who || 'Voz en off'), body: l.body});
@@ -1627,9 +1628,15 @@ function dialogs(g){
   });
   return out;
 }
-function libLine(x, o){
-  return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${inl(unq(x.body), o.int)}</span></div>`;
+// En el libreto queda cómo se dice ("(confundido)", "(susurra)"), no lo que hace el cuerpo o la cámara
+const MOVIDA = /\b(mira|miran|mirando|mirada|se levanta|se levantan|levant|sienta|sentad|camina|caminando|entra|sale|salen|gira|se da vuelta|señala|agarra|saca|toma|le da|pasa|plano|c[aá]mara|encuadre|foco|cuadro|zoom|corte|frente|hacia|en off|de fondo)\b/i;
+const ACOT_OK = a => { const t = a.replace(/[()]/g, '').trim(); return t && t.split(/\s+/).length <= 4 && !MOVIDA.test(t); };
+const libTexto = body => unq(body).replace(/\[[^\]]*\]/g, ' ').replace(/\(([^()]+)\)/g, (m, a) => ACOT_OK(a) ? m : ' ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').trim();
+function libLine(x, o, cont){
+  const t = libTexto(x.body); if (!t) return '';
+  return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}${cont ? ' cont' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${inl(t, false)}</span></div>`;
 }
+const libEsc = x => `<div class="lib__esc"><span class="lbl">Escena ${x.ei + 1}</span>${x.e.titulo ? `<span class="t">${esc(x.e.titulo)}</span>` : ''}${lugarOf(x.e) ? `<span class="w">${esc(lugarOf(x.e))}</span>` : ''}</div>`;
 function libretosHTML(g, o = {}){
   const ls = dialogs(g);
   const head = `<header class="lib__head"><span class="lbl">Libretos</span><h2 class="h2">${titleMix(g.titulo)}</h2></header>`;
@@ -1640,18 +1647,25 @@ function libretosHTML(g, o = {}){
   const pills = o.all ? '' : `<div class="lib__pills"><button class="lib__pill ${sel === 'todos' ? 'on' : ''}" data-act="lib" data-who="todos">Todo el diálogo</button>${whos.map(w => `<button class="lib__pill ${sel === w.k ? 'on' : ''}" data-act="lib" data-who="${esc(w.k)}" style="--c:${w.q ? 'transparent' : spkC(w.name)}"><i></i>${esc(w.name)}</button>`).join('')}</div>`;
   let body = '';
   if (sel === 'todos') {
-    let last = null;
+    let last = null, prev = '';
     ls.forEach(x => {
-      if (x.e !== last) { body += `<div class="lib__esc"><span class="lbl">Escena ${x.ei + 1}</span>${x.e.titulo ? `<span class="t">${esc(x.e.titulo)}</span>` : ''}</div>`; last = x.e; }
-      body += libLine(x, o);
+      if (x.e !== last) { if (last) body += '</section>'; body += `<section class="lib__sc">${libEsc(x)}`; last = x.e; prev = ''; }
+      const k = x.k + '|' + x.who.toLowerCase(), h = libLine(x, o, k === prev);
+      if (h) { body += h; prev = k; }
     });
+    if (last) body += '</section>';
   } else {
+    let last = null;
     ls.forEach((x, i) => {
       if (x.who.toLowerCase() !== sel) return;
+      const h = libLine(x, o); if (!h) return;
+      if (x.e !== last) { if (last) body += '</section>'; body += `<section class="lib__sc">${libEsc(x)}`; last = x.e; }
       let cue = null;
-      for (let j = i - 1; j >= 0; j--) if (ls[j].who.toLowerCase() !== sel) { cue = ls[j]; break; }
-      body += `<div class="lib__item">${cue ? `<div class="lib__cue"><span>Pie</span><span>${esc(cue.who)}: ${inl(unq(cue.body), o.int)}</span></div>` : ''}${libLine(x, o)}</div>`;
+      // la línea justo antes (si es tuya, no hace falta el pie)
+      for (let j = i - 1; j >= 0 && ls[j].e === x.e; j--) { if (!libTexto(ls[j].body)) continue; if (ls[j].who.toLowerCase() !== sel) cue = ls[j]; break; }
+      body += `<div class="lib__item">${cue ? `<div class="lib__cue"><span>Antes</span><span>${esc(cue.who)}: ${inl(libTexto(cue.body), false)}</span></div>` : ''}${h}</div>`;
     });
+    if (last) body += '</section>';
   }
   return `<div class="lib">${head}${pills}${body}</div>`;
 }

@@ -428,9 +428,16 @@ button.rp__toma:hover{background:var(--card2)}
 .lib__pill i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--ink3))}
 .lib__pill:hover{color:var(--ink);border-color:var(--ink3)}
 .lib__pill.on{background:var(--ink);color:var(--ground);border-color:var(--ink)}
-.lib__esc{margin:30px 0 8px;display:flex;gap:10px;align-items:baseline}
-.lib__esc .t{font-family:var(--serif);font-size:19px}
-.lib__ln{display:grid;grid-template-columns:116px minmax(0,1fr);gap:16px;padding:10px 0;border-bottom:1px solid var(--line);font-family:var(--serif);font-size:20px;line-height:1.42;align-items:baseline}
+/* Libreto: cada escena con su nombre y, abajo, quién dice qué. Nada de planos ni cámaras */
+.lib__sc{padding:26px 0 18px;border-top:1px solid var(--line2)}
+.lib__sc:first-of-type{border-top:0;padding-top:6px}
+.lib__esc{margin:0 0 16px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.lib__esc .lbl{color:var(--acc)}
+.lib__esc .t{font-family:var(--serif);font-size:26px;letter-spacing:-.02em;line-height:1.15}
+.lib__esc .w{flex-basis:100%;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink3)}
+.lib__ln{display:grid;grid-template-columns:130px minmax(0,1fr);gap:18px;padding:7px 0;font-family:var(--serif);font-size:20.5px;line-height:1.45;align-items:baseline}
+.lib__ln.cont{padding-top:0}
+.lib__ln.cont .who{visibility:hidden}
 .lib__item{padding:12px 0;border-bottom:1px solid var(--line)}
 .lib__item .lib__ln{border:0;padding:4px 0 0}
 .lib__cue{font-family:var(--serif);font-style:italic;font-size:15.5px;color:var(--ink3);display:flex;gap:10px;align-items:baseline}
@@ -681,7 +688,9 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
   .rp__head{gap:14px}
   .rp__what b{font-size:22px}
   .rp__check{font-size:14px;min-height:52px}
-  .lib__ln{grid-template-columns:minmax(0,1fr);gap:2px;font-size:19px}
+  .lib__ln{grid-template-columns:minmax(0,1fr);gap:2px;font-size:19px;padding:8px 0}
+  .lib__ln.cont .who{display:none}
+  .lib__esc .t{font-size:23px}
 
   .modal{place-items:end stretch;padding:0;align-items:end}
   .sheet,.sheet--wide{max-width:none;max-height:92vh;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0;padding:12px 18px 0;animation:up .32s var(--ease)}
