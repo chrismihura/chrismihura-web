@@ -540,6 +540,10 @@ const UI = {
   pres:     '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.7.8-2.7 1.9 0 2.7 5.6 1.4 5.6 4.4 0 1.2-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-3-1.5M12 6v1.7M12 16.1V18"/>',
   claq:     '<path d="M4 10h16v10H4z"/><path d="M4 10l-.6-3.2L18.6 4l.6 3.2z"/><path d="M8.2 5.9l2.2 3M13 5l2.2 3"/>',
   go:       '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chevD:    '<path d="M6 9l6 6 6-6"/>',
+  chevL:    '<path d="M15 6l-6 6 6 6"/>',
+  chevR:    '<path d="M9 6l6 6-6 6"/>',
+  cal:      '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   escribir: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   guion:    '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/>',
   rodaje:   '<path d="M4 9h16v11H4z"/><path d="M4 9l2.5-5 3.2 1.3L7.3 9M10.5 9l2.4-4.6 3.2 1.3L13.8 9"/>',
@@ -821,9 +825,155 @@ function chip(g, t, o = {}){
     + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let">${LET.get(p.id) || ''}</b></span>`
     + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span></span>`;
 }
-function selectHTML(bind, opts, val, label = x => x){
-  return `<select data-bind="${bind}">${opts.map(o => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(label(o))}</option>`).join('')}</select>`;
+/* ================= Controles propios: menú desplegable y calendario =================
+   El <select> o <input type="date"> de siempre queda escondido (guarda el valor y avisa los cambios
+   como antes); encima va un botón con nuestro estilo que abre una ventanita propia. */
+// opts: [[valor, texto, {d: descripción, ar: '9/16'}], …]
+function ddHTML(attr, opts, val){
+  const sel = opts.find(o => o[0] === val) || opts[0];
+  return `<button type="button" class="dd" data-dd aria-haspopup="listbox" aria-expanded="false"><span class="dd__v">${esc(sel[1])}</span>${ico(UI.chevD)}</button>`
+    + `<select class="dd__nat" ${attr} tabindex="-1" aria-hidden="true">${opts.map(([v, n, x = {}]) => `<option value="${esc(v)}"${v === sel[0] ? ' selected' : ''}${x.d ? ` data-d="${esc(x.d)}"` : ''}${x.ar ? ` data-ar="${esc(x.ar)}"` : ''}>${esc(n)}</option>`).join('')}</select>`;
 }
+function selectHTML(bind, opts, val, label = x => x, extra = () => ({})){
+  return ddHTML(`data-bind="${bind}"`, opts.map(o => [o, label(o), extra(o)]), val);
+}
+const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const DOW = ['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseISO = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(s + 'T12:00:00') : null;
+const fechaCorta = s => { const d = parseISO(s); return d ? `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}` : ''; };
+function fechaHTML(attr, val, aria){
+  return `<button type="button" class="dd dd--fecha" data-cal aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(aria)}${val ? ': ' + esc(fmtDia(val)) : ''}"><span class="dd__v${val ? '' : ' ph'}">${val ? esc(fechaCorta(val)) : 'Elegir día'}</span>${ico(UI.cal)}</button>`
+    + `<input class="dd__nat" type="date" ${attr} value="${esc(val)}" tabindex="-1" aria-hidden="true">`;
+}
+
+let POP = null;   // la ventanita abierta: {el, btn, nat, key, kind, y, m, sel, foco}
+const natOf = b => b.parentElement.querySelector(b.matches('[data-cal-txt]') ? 'input:not(.dd__nat)' : '.dd__nat');
+const keyOf = n => n.dataset.bind ? `[data-bind="${n.dataset.bind}"]` : `[data-pb="${n.dataset.pb}"]`;
+function closePop(focus){
+  if (!POP) return;
+  const P = POP; POP = null;
+  P.el.remove(); P.btn.setAttribute('aria-expanded', 'false');
+  if (focus && P.btn.isConnected) P.btn.focus();
+}
+function placePop(){
+  if (!POP) return;
+  const box = POP.btn.closest('.dato, .fld') || POP.btn, r = box.getBoundingClientRect(), el = POP.el;
+  if (POP.kind === 'dd') el.style.minWidth = Math.max(200, r.width) + 'px';
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let top = r.bottom + 6, up = false;
+  if (top + h > innerHeight - 8 && r.top - h - 6 > 8) { top = r.top - h - 6; up = true; }
+  el.style.left = Math.round(Math.min(Math.max(8, r.left), innerWidth - w - 8)) + 'px';
+  el.style.top = Math.round(Math.max(8, top)) + 'px';
+  el.classList.toggle('pop--up', up);
+}
+function openPop(btn){
+  closePop();
+  const nat = natOf(btn); if (!nat) return;
+  const kind = btn.matches('[data-dd]') ? 'dd' : 'cal';
+  const el = document.createElement('div');
+  el.className = 'pop pop--' + kind;
+  POP = {el, btn, nat, key: keyOf(nat), kind, txt: btn.matches('[data-cal-txt]')};
+  if (kind === 'dd') {
+    el.setAttribute('role', 'listbox');
+    el.innerHTML = [...nat.options].map(o => `<button type="button" class="pop__opt${o.selected ? ' on' : ''}" role="option" aria-selected="${o.selected}" data-v="${esc(o.value)}">`
+      + `${o.dataset.ar ? `<i class="pop__ar" style="aspect-ratio:${esc(o.dataset.ar)}"></i>` : ''}<span class="pop__txt"><b>${esc(o.text)}</b>${o.dataset.d ? `<small>${esc(o.dataset.d)}</small>` : ''}</span>${ico(UI.check)}</button>`).join('');
+  } else {
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Elegir día');
+    const d = POP.txt ? null : parseISO(nat.value), base = d || new Date();
+    Object.assign(POP, {sel: d ? isoOf(d) : '', y: base.getFullYear(), m: base.getMonth(), foco: isoOf(base)});
+    el.innerHTML = calHTML();
+  }
+  document.body.appendChild(el);
+  btn.setAttribute('aria-expanded', 'true');
+  placePop();
+  (el.querySelector(kind === 'dd' ? '.pop__opt.on' : '.cal__d[tabindex="0"]') || el.querySelector('button')).focus({preventScroll: true});
+}
+function calHTML(){
+  const {y, m, sel, foco} = POP, start = (new Date(y, m, 1).getDay() + 6) % 7, hoy = isoOf(new Date());
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m, 1 - start + i, 12), iso = isoOf(d);
+    cells += `<button type="button" class="cal__d${d.getMonth() !== m ? ' out' : ''}${iso === hoy ? ' hoy' : ''}${iso === sel ? ' on' : ''}" data-d="${iso}" tabindex="${iso === foco ? 0 : -1}" aria-label="${esc(fmtDia(iso))}"${iso === sel ? ' aria-pressed="true"' : ''}>${d.getDate()}</button>`;
+  }
+  return `<div class="cal__head"><button type="button" class="cal__nav" data-nav="-1" aria-label="Mes anterior">${ico(UI.chevL)}</button>
+      <b class="cal__mes">${cap(MES[m])} <i>${y}</i></b>
+      <button type="button" class="cal__nav" data-nav="1" aria-label="Mes siguiente">${ico(UI.chevR)}</button></div>
+    <div class="cal__dow">${DOW.map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="cal__grid">${cells}</div>
+    <div class="cal__foot">${sel || (POP.txt && POP.nat.value) ? '<button type="button" class="lnk" data-borrar>Borrar</button>' : '<span></span>'}<button type="button" class="btn-g btn-sm" data-hoy>Hoy</button></div>`;
+}
+function calGo(y, m, foco){
+  const d = new Date(y, m, 1); POP.y = d.getFullYear(); POP.m = d.getMonth(); if (foco) POP.foco = foco;
+  POP.el.innerHTML = calHTML(); placePop();
+  POP.el.querySelector(foco ? '.cal__d[tabindex="0"]' : '.cal__nav[data-nav]')?.focus({preventScroll: true});
+}
+// Guarda el valor en el campo de siempre y avisa, igual que si lo hubieras escrito
+function popPut(v){
+  let n = POP.nat; if (!n.isConnected) n = document.querySelector(POP.key + (POP.txt ? '' : '.dd__nat')) || n;
+  n.value = v;
+  n.dispatchEvent(new Event('input', {bubbles: true}));
+  n.dispatchEvent(new Event('change', {bubbles: true}));
+  const b = POP.btn;
+  if (b.isConnected && !POP.txt) {
+    const lab = b.querySelector('.dd__v');
+    if (POP.kind === 'dd') lab.textContent = n.options[n.selectedIndex]?.text || '';
+    else { lab.textContent = v ? fechaCorta(v) : 'Elegir día'; lab.classList.toggle('ph', !v); }
+  }
+  closePop(true);
+}
+const fechaTexto = iso => { const d = parseISO(iso); return d ? cap(d.toLocaleDateString('es-AR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(',', '')) + (d.getFullYear() !== new Date().getFullYear() ? ' de ' + d.getFullYear() : '') : ''; };
+function popClick(ev){
+  const b = ev.target.closest('button'); if (!b || !POP) return;
+  if (b.dataset.v !== undefined) return popPut(b.dataset.v);
+  if (b.dataset.nav) return calGo(POP.y, POP.m + +b.dataset.nav);
+  if (b.dataset.d) return popPut(POP.txt ? fechaTexto(b.dataset.d) : b.dataset.d);
+  if (b.matches('[data-hoy]')) { const h = isoOf(new Date()); return popPut(POP.txt ? fechaTexto(h) : h); }
+  if (b.matches('[data-borrar]')) return popPut('');
+}
+function popKey(ev){
+  if (!POP) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
+  if (ev.key === 'Tab') { ev.preventDefault(); closePop(true); return; }
+  if (!POP.el.contains(ev.target)) {
+    if (ev.target === POP.btn && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); POP.el.querySelector('[tabindex="0"], .pop__opt.on, button')?.focus(); }
+    return;
+  }
+  if (POP.kind === 'dd') {
+    const os = [...POP.el.querySelectorAll('.pop__opt')], i = os.indexOf(document.activeElement);
+    const j = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: os.length - 1}[ev.key];
+    if (j !== undefined) { ev.preventDefault(); os[Math.max(0, Math.min(os.length - 1, j))].focus(); }
+    return;
+  }
+  const d = ev.target.dataset.d && parseISO(ev.target.dataset.d); if (!d) return;
+  const mov = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7}[ev.key];
+  if (mov) { ev.preventDefault(); d.setDate(d.getDate() + mov); }
+  else if (ev.key === 'PageUp' || ev.key === 'PageDown') { ev.preventDefault(); d.setMonth(d.getMonth() + (ev.key === 'PageUp' ? -1 : 1)); }
+  else return;
+  calGo(d.getFullYear(), d.getMonth(), isoOf(d));
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-dd], [data-cal], [data-cal-txt]');
+  if (b) { ev.preventDefault(); if (POP && POP.btn === b) closePop(); else openPop(b); return; }
+  if (POP && POP.el.contains(ev.target)) popClick(ev);
+});
+// Tocar afuera solo cierra la ventanita (como un menú normal): ese toque no aprieta lo que hay debajo,
+// salvo que sea otro campo, que se abre de una
+let TRAGAR = 0;
+document.addEventListener('pointerdown', ev => {
+  if (!POP || POP.el.contains(ev.target)) return;
+  const box = ev.target.closest && ev.target.closest('.dato, .fld');
+  if (box && box.contains(POP.btn)) return;   // lo resuelve el click (abre o cierra)
+  closePop();
+  if (!box && !ev.target.closest('[data-dd], [data-cal], [data-cal-txt]')) TRAGAR = Date.now();
+}, true);
+document.addEventListener('click', ev => {
+  if (TRAGAR && Date.now() - TRAGAR < 600) { ev.preventDefault(); ev.stopPropagation(); }
+  TRAGAR = 0;
+}, true);
+addEventListener('keydown', popKey, true);
+addEventListener('resize', () => closePop());
+document.addEventListener('scroll', ev => { if (POP && !POP.el.contains(ev.target)) closePop(); }, true);
 
 /* ---- Escribir: la hoja libre ---- */
 const ESTADO = {
@@ -867,13 +1017,13 @@ function ayudaHTML(){
 function vEscribir(g){
   return `<article class="doc doc--write">
     <header class="cab">
-      <input class="in cab__cli" data-bind="g.cliente" value="${esc(g.cliente)}" placeholder="Cliente" autocomplete="off" aria-label="Cliente">
+      <input class="in cab__cli" data-bind="g.cliente" value="${esc(g.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
       <textarea class="in cab__tit" rows="1" data-bind="g.titulo" placeholder="Título del video" aria-label="Título del video">${esc(g.titulo)}</textarea>
       <div class="datos">
         <label class="dato"><span>Tipo</span>${selectHTML('g.tipo', TIPOS, g.tipo)}</label>
-        <label class="dato"><span>Formato</span>${selectHTML('g.formato', FORMATOS, g.formato, f => `${f} · ${FMT_WORD[f]}`)}</label>
-        <label class="dato"><span>Duración</span><input data-bind="g.duracion" value="${esc(g.duracion)}" inputmode="decimal" placeholder="—" aria-label="Duración buscada en segundos"><em>seg</em></label>
-        <label class="dato"><span>Rodaje</span><input type="date" data-bind="g.fecha" value="${esc(g.fecha)}" aria-label="Día de rodaje"></label>
+        <label class="dato"><span>Formato</span>${selectHTML('g.formato', FORMATOS, g.formato, f => `${f} · ${FMT_WORD[f]}`, f => ({ar: f.replace(':', '/')}))}</label>
+        <label class="dato"><span>Duración</span><input data-bind="g.duracion" value="${esc(g.duracion)}" inputmode="decimal" autocomplete="off" placeholder="—" aria-label="Duración buscada en segundos"><em>seg</em></label>
+        <label class="dato"><span>Rodaje</span>${fechaHTML('data-bind="g.fecha"', g.fecha, 'Día de rodaje')}</label>
       </div>
       <label class="idea"><span>La idea</span><textarea class="in" rows="1" data-bind="g.idea" placeholder="¿De qué va? Contalo en una o dos frases.">${esc(g.idea)}</textarea></label>
     </header>
@@ -1200,6 +1350,7 @@ function messageHTML(t){
 }
 
 function render(){
+  closePop();
   document.body.classList.toggle('paper', S.theme === 'papel');
   const app = $('#app');
   if (S.visor) {
@@ -1310,6 +1461,7 @@ function openSheet(html, info, cls = ''){
   afterRender();
 }
 function closeSheet(){
+  closePop();
   const m = $('#modal'); if (m.hidden) return;
   const was = SHEET; SHEET = null;
   m.hidden = true; m.innerHTML = '';
@@ -1363,8 +1515,8 @@ function tomaSheetHTML(g, escId, tomaId){
     <label class="fld"><span class="lbl">Lo que se escucha</span><textarea class="in2 serif" data-bind="t:${e.id}:${t.id}:audio" placeholder="Ej.: Sergio: Hola. Una línea por cosa.">${esc(t.audio)}</textarea></label>
     ${planoPicker(g, t)}
     <div class="fld-row">
-      <label class="fld"><span class="lbl">Duración</span><span class="dur"><input data-dur data-bind="t:${e.id}:${t.id}:dur" value="${esc(t.dur)}" placeholder="${Math.round(autoSecs(t))}" inputmode="decimal"> seg</span></label>
-      <label class="fld"><span class="lbl">Después de esta toma</span>${selectHTML(`t:${e.id}:${t.id}:trans`, TRANS.map(x => x.id), t.trans, v => TRm[v].n)}</label>
+      <label class="fld"><span class="lbl">Duración</span><span class="dur"><input data-dur data-bind="t:${e.id}:${t.id}:dur" value="${esc(t.dur)}" autocomplete="off" placeholder="${Math.round(autoSecs(t))}" inputmode="decimal"> seg</span></label>
+      <label class="fld"><span class="lbl">Después de esta toma</span>${selectHTML(`t:${e.id}:${t.id}:trans`, TRANS.map(x => x.id), t.trans, v => TRm[v].n, v => ({d: TRm[v].d}))}</label>
     </div>
     <div class="sh__foot">
       <button class="lnk danger" data-act="toma-del">Borrar toma</button>
@@ -1732,7 +1884,7 @@ function presDocHTML(p){
 }
 
 /* ---- Armar ---- */
-const selP = (k, opts, val) => `<select data-pb="${k}" aria-label="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}"${v === val ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+const selP = (k, opts, val) => ddHTML(`data-pb="${k}"`, opts, val);
 const calcCell = (l, c) => c.r && l.usd ? '= ' + fmtARS(l.ars) : '';
 function totalHTML(p, c = calcP(p)){
   if (!c.total.usd) return '<span class="lbl">Total</span><b>—</b><small>Poné el precio en dólares.</small>';
@@ -1750,7 +1902,7 @@ function cotMetaHTML(p){
 function plistHTML(p, k, h, sub, ph){
   return `<section class="pcard" id="pl-${k}">
     <div class="pcard__h"><h3>${h}</h3><span class="pcard__sub">${sub}</span></div>
-    ${k === 'grab' ? `<label class="dato pcard__horas"><span>Duración del rodaje</span><input data-pb="horas" value="${esc(p.horas)}" inputmode="decimal" placeholder="—" aria-label="Horas de grabación"><em>horas</em></label>` : ''}
+    ${k === 'grab' ? `<label class="dato pcard__horas"><span>Duración del rodaje</span><input data-pb="horas" value="${esc(p.horas)}" inputmode="decimal" autocomplete="off" placeholder="—" aria-label="Horas de grabación"><em>horas</em></label>` : ''}
     <ul class="plist">${p[k].map(it => `<li><span class="plist__ck">${ico(UI.check)}</span><textarea class="in" rows="1" data-pb="it:${k}:${it.id}" aria-label="${esc(ph)}">${esc(it.t)}</textarea><button class="tbtn" data-act="p-del-item" data-l="${k}" data-i="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`).join('')}</ul>
     <input class="in2 plist__add" data-padd="${k}" placeholder="+ ${esc(ph)}" autocomplete="off" enterkeyhint="done" aria-label="Agregar">
   </section>`;
@@ -1785,14 +1937,14 @@ function vArmar(p){
   const T = TIPOP[p.tipo];
   return `<article class="doc doc--write pform">
     <header class="cab">
-      <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" aria-label="Cliente">
+      <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
       <textarea class="in cab__tit" rows="1" data-pb="proyecto" placeholder="Nombre del proyecto" aria-label="Nombre del proyecto">${esc(p.proyecto)}</textarea>
       <div class="ptipos" role="radiogroup" aria-label="Qué incluye">${Object.entries(TIPOP).map(([k, t]) => `<button class="ptipo ${p.tipo === k ? 'on' : ''}" role="radio" aria-checked="${p.tipo === k}" data-act="p-tipo" data-t="${k}">${ico(PICO[k])}<b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>
       <div class="datos pdatos">
-        <label class="dato"><span>Fecha</span><input type="date" data-pb="fecha" value="${esc(p.fecha)}" aria-label="Fecha del presupuesto"></label>
-        ${T.grab ? `<label class="dato"><span>Rodaje</span><input data-pb="rodaje" value="${esc(p.rodaje)}" placeholder="A definir" autocomplete="off" aria-label="Fecha del rodaje"></label>
-        <label class="dato"><span>Lugar</span><input data-pb="lugar" value="${esc(p.lugar)}" placeholder="Ej.: Nogoyá, Entre Ríos" autocomplete="off" aria-label="Lugar del rodaje"></label>` : ''}
-        <label class="dato"><span>Válido por</span><input data-pb="validez" value="${esc(p.validez)}" inputmode="numeric" placeholder="—" aria-label="Días de validez"><em>días</em></label>
+        <label class="dato"><span>Fecha</span>${fechaHTML('data-pb="fecha"', p.fecha, 'Fecha del presupuesto')}</label>
+        ${T.grab ? `<label class="dato"><span>Rodaje</span><input data-pb="rodaje" value="${esc(p.rodaje)}" placeholder="A definir" autocomplete="off" spellcheck="false" aria-label="Fecha del rodaje"><button type="button" class="dato__cal" data-cal-txt aria-haspopup="dialog" aria-expanded="false" aria-label="Elegir el día del rodaje en el calendario">${ico(UI.cal)}</button></label>
+        <label class="dato"><span>Lugar</span><input data-pb="lugar" value="${esc(p.lugar)}" placeholder="Ej.: Nogoyá, Entre Ríos" autocomplete="off" spellcheck="false" aria-label="Lugar del rodaje"></label>` : ''}
+        <label class="dato"><span>Válido por</span><input data-pb="validez" value="${esc(p.validez)}" inputmode="numeric" autocomplete="off" placeholder="—" aria-label="Días de validez"><em>días</em></label>
       </div>
       <label class="idea"><span>La idea</span><textarea class="in" rows="1" data-pb="intro" placeholder="Opcional. En una frase, qué vamos a hacer.">${esc(p.intro)}</textarea></label>
     </header>
