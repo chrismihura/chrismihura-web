@@ -136,7 +136,7 @@ function fmtDia(iso){
   if (!iso) return '';
   const d = new Date(iso + 'T12:00:00');
   if (isNaN(d)) return iso;
-  return cap(d.toLocaleDateString('es-AR', {weekday:'long', day:'numeric', month:'long'}).replace(/\./g, ''));
+  return cap(d.toLocaleDateString('es-AR', {weekday:'long', day:'numeric', month:'long'}).replace(/\./g, '').replace(',', ''));
 }
 function ago(ts){
   const d = Math.round((new Date().setHours(0,0,0,0) - new Date(ts).setHours(0,0,0,0)) / 864e5);
@@ -155,8 +155,9 @@ const cur = () => S.visor ? S.visor.g : byId(S.guiones, S.cur);
 
 function normalize(g, o = {}){
   g = Object.assign({ id: uid(), creado: Date.now(), editado: Date.now(), cliente:'', titulo:'', tipo:'Reel', formato:'9:16',
-    duracion:'', fecha:'', version:1, idea:'', planos:[], escenas:[], necesitamos:{} }, g || {});
+    duracion:'', fecha:'', hora:'', version:1, idea:'', planos:[], escenas:[], necesitamos:{} }, g || {});
   if (!FORMATOS.includes(g.formato)) g.formato = '9:16';
+  g.hora = okHora(g.hora);
   if (!TIPOS.includes(g.tipo)) g.tipo = 'Otro';
   const lk = g.links && typeof g.links === 'object' ? g.links : {};
   g.links = {}; ['c', 'e'].forEach(a => { if (okId(lk[a])) g.links[a] = lk[a]; });
@@ -543,6 +544,7 @@ const UI = {
   chevD:    '<path d="M6 9l6 6 6-6"/>',
   chevL:    '<path d="M15 6l-6 6 6 6"/>',
   chevR:    '<path d="M9 6l6 6-6 6"/>',
+  reloj:    '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   cal:      '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   escribir: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   guion:    '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/>',
@@ -841,10 +843,30 @@ const MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','
 const DOW = ['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseISO = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(s + 'T12:00:00') : null;
-const fechaCorta = s => { const d = parseISO(s); return d ? `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}` : ''; };
-function fechaHTML(attr, val, aria){
-  return `<button type="button" class="dd dd--fecha" data-cal aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(aria)}${val ? ': ' + esc(fmtDia(val)) : ''}"><span class="dd__v${val ? '' : ' ph'}">${val ? esc(fechaCorta(val)) : 'Elegir día'}</span>${ico(UI.cal)}</button>`
-    + `<input class="dd__nat" type="date" ${attr} value="${esc(val)}" tabindex="-1" aria-hidden="true">`;
+// El año solo se muestra si no es este año
+const fechaCorta = s => { const d = parseISO(s); return d ? `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}` : ''; };
+const okHora = h => /^([01]\d|2[0-3]):[0-5]\d$/.test(h || '') ? h : '';
+const fechaLabel = (f, h) => [fechaCorta(f) || (okHora(h) ? 'Sin día' : ''), okHora(h)].filter(Boolean).join(' · ');
+const diaHora = (f, h) => [fmtDia(f), okHora(h) ? h + ' h' : ''].filter(Boolean).join(' · ');
+// hAttr: si el campo también lleva horario (rodaje del guion)
+function fechaHTML(attr, val, aria, hAttr = '', hVal = ''){
+  const h = hAttr ? okHora(hVal) : '', lab = fechaLabel(val, h);
+  return `<button type="button" class="dd dd--fecha" data-cal${hAttr ? ' data-con-hora' : ''} aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(aria)}${lab ? ': ' + esc(diaHora(val, h)) : ''}"><span class="dd__v${lab ? '' : ' ph'}">${lab ? esc(lab) : 'Elegir día'}</span>${ico(UI.cal)}</button>`
+    + `<input class="dd__nat" type="date" ${attr} value="${esc(val)}" tabindex="-1" aria-hidden="true">`
+    + (hAttr ? `<input class="dd__nat dd__nat--h" type="hidden" ${hAttr} value="${esc(h)}">` : '');
+}
+// Rodaje del presupuesto (texto libre): "Sábado 9 de enero de 2027 · 09:30 h", y lo vuelve a leer
+const fechaTexto = (iso, h) => {
+  const d = parseISO(iso);
+  const f = d ? cap(d.toLocaleDateString('es-AR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(',', '')) + (d.getFullYear() !== new Date().getFullYear() ? ' de ' + d.getFullYear() : '') : '';
+  return [f, okHora(h) ? h + ' h' : ''].filter(Boolean).join(' · ');
+};
+function leerTexto(t){
+  t = String(t || '');
+  const m = /(\d{1,2}) de ([a-záéíóúñ]+)(?: de (\d{4}))?/i.exec(t), h = /\b(\d{1,2}):(\d{2})\b/.exec(t);
+  let iso = '';
+  if (m) { const mi = MES.indexOf(m[2].toLowerCase()); if (mi >= 0) iso = isoOf(new Date(m[3] ? +m[3] : new Date().getFullYear(), mi, +m[1], 12)); }
+  return {iso, hora: h ? okHora(pad(+h[1]) + ':' + h[2]) : ''};
 }
 
 let POP = null;   // la ventanita abierta: {el, btn, nat, key, kind, y, m, sel, foco}
@@ -880,8 +902,12 @@ function openPop(btn){
       + `${o.dataset.ar ? `<i class="pop__ar" style="aspect-ratio:${esc(o.dataset.ar)}"></i>` : ''}<span class="pop__txt"><b>${esc(o.text)}</b>${o.dataset.d ? `<small>${esc(o.dataset.d)}</small>` : ''}</span>${ico(UI.check)}</button>`).join('');
   } else {
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Elegir día');
-    const d = POP.txt ? null : parseISO(nat.value), base = d || new Date();
-    Object.assign(POP, {sel: d ? isoOf(d) : '', y: base.getFullYear(), m: base.getMonth(), foco: isoOf(base)});
+    const conHora = POP.txt || btn.hasAttribute('data-con-hora');
+    const natH = conHora && !POP.txt ? btn.parentElement.querySelector('.dd__nat--h') : null;
+    const leido = POP.txt ? leerTexto(nat.value) : {iso: nat.value, hora: natH ? natH.value : ''};
+    const d = parseISO(leido.iso), base = d || new Date();
+    Object.assign(POP, {conHora, natH, keyH: natH ? keyOf(natH) : '', sel: d ? isoOf(d) : '', hora: okHora(leido.hora), mmP: '', vista: 'dia',
+      y: base.getFullYear(), m: base.getMonth(), foco: isoOf(base)});
     el.innerHTML = calHTML();
   }
   document.body.appendChild(el);
@@ -890,6 +916,7 @@ function openPop(btn){
   (el.querySelector(kind === 'dd' ? '.pop__opt.on' : '.cal__d[tabindex="0"]') || el.querySelector('button')).focus({preventScroll: true});
 }
 function calHTML(){
+  if (POP.vista === 'hora') return horaHTML();
   const {y, m, sel, foco} = POP, start = (new Date(y, m, 1).getDay() + 6) % 7, hoy = isoOf(new Date());
   let cells = '';
   for (let i = 0; i < 42; i++) {
@@ -901,7 +928,24 @@ function calHTML(){
       <button type="button" class="cal__nav" data-nav="1" aria-label="Mes siguiente">${ico(UI.chevR)}</button></div>
     <div class="cal__dow">${DOW.map(x => `<span>${x}</span>`).join('')}</div>
     <div class="cal__grid">${cells}</div>
-    <div class="cal__foot">${sel || (POP.txt && POP.nat.value) ? '<button type="button" class="lnk" data-borrar>Borrar</button>' : '<span></span>'}<button type="button" class="btn-g btn-sm" data-hoy>Hoy</button></div>`;
+    <div class="cal__foot">${sel || POP.hora || (POP.txt && POP.nat.value) ? '<button type="button" class="lnk" data-borrar>Borrar</button>' : '<span></span>'}
+      <span class="cal__acc">${POP.conHora ? `<button type="button" class="cal__hbtn${POP.hora ? ' on' : ''}" data-vh aria-label="${POP.hora ? 'Cambiar el horario: ' + POP.hora : 'Agregar horario'}">${ico(UI.reloj)}<span>${POP.hora || 'Horario'}</span></button>` : ''}<button type="button" class="btn-g btn-sm" data-hoy>Hoy</button></span></div>`;
+}
+/* Horario en 24 h: primero la hora, después los minutos (de a 5). Es opcional. */
+function horaHTML(){
+  const [hh, mm] = POP.hora ? POP.hora.split(':') : ['', POP.mmP];
+  const cel = (k, v, on, t) => `<button type="button" class="hr__c${on ? ' on' : ''}" data-${k}="${v}"${on ? ' aria-pressed="true"' : ''}>${t}</button>`;
+  return `<div class="cal__head"><button type="button" class="cal__nav" data-vd aria-label="Volver al calendario">${ico(UI.chevL)}</button>
+      <b class="cal__mes cal__mes--h">${esc(POP.sel ? fechaTexto(POP.sel) : 'Horario')}</b><span class="cal__sp"></span></div>
+    <p class="hr__l">Hora <span>· formato 24 h</span></p>
+    <div class="hr__g">${Array.from({length: 24}, (_, i) => cel('hh', pad(i), pad(i) === hh, pad(i))).join('')}</div>
+    <p class="hr__l">Minutos</p>
+    <div class="hr__g">${Array.from({length: 12}, (_, i) => cel('mm', pad(i * 5), pad(i * 5) === mm, ':' + pad(i * 5))).join('')}</div>
+    <div class="cal__foot"><button type="button" class="lnk" data-sinh>${POP.hora ? 'Quitar horario' : 'Solo el día'}</button><button type="button" class="btn-y btn-sm" data-listo>Listo</button></div>`;
+}
+function calRedraw(){
+  POP.el.innerHTML = calHTML(); placePop();
+  (POP.el.querySelector(POP.vista === 'hora' ? '.hr__c.on, .hr__c' : '.cal__d[tabindex="0"]') || POP.el.querySelector('button'))?.focus({preventScroll: true});
 }
 function calGo(y, m, foco){
   const d = new Date(y, m, 1); POP.y = d.getFullYear(); POP.m = d.getMonth(); if (foco) POP.foco = foco;
@@ -909,32 +953,54 @@ function calGo(y, m, foco){
   POP.el.querySelector(foco ? '.cal__d[tabindex="0"]' : '.cal__nav[data-nav]')?.focus({preventScroll: true});
 }
 // Guarda el valor en el campo de siempre y avisa, igual que si lo hubieras escrito
+function fire(n, v){ n.value = v; n.dispatchEvent(new Event('input', {bubbles: true})); n.dispatchEvent(new Event('change', {bubbles: true})); }
+const vivo = (n, sel) => n.isConnected ? n : (document.querySelector(sel) || n);
 function popPut(v){
-  let n = POP.nat; if (!n.isConnected) n = document.querySelector(POP.key + (POP.txt ? '' : '.dd__nat')) || n;
-  n.value = v;
-  n.dispatchEvent(new Event('input', {bubbles: true}));
-  n.dispatchEvent(new Event('change', {bubbles: true}));
-  const b = POP.btn;
-  if (b.isConnected && !POP.txt) {
-    const lab = b.querySelector('.dd__v');
-    if (POP.kind === 'dd') lab.textContent = n.options[n.selectedIndex]?.text || '';
-    else { lab.textContent = v ? fechaCorta(v) : 'Elegir día'; lab.classList.toggle('ph', !v); }
-  }
+  const n = vivo(POP.nat, POP.key + '.dd__nat'); fire(n, v);
+  const b = POP.btn; if (b.isConnected) b.querySelector('.dd__v').textContent = n.options[n.selectedIndex]?.text || '';
   closePop(true);
 }
-const fechaTexto = iso => { const d = parseISO(iso); return d ? cap(d.toLocaleDateString('es-AR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(',', '')) + (d.getFullYear() !== new Date().getFullYear() ? ' de ' + d.getFullYear() : '') : ''; };
+function calSave(){
+  if (POP.txt) { POP.nat = vivo(POP.nat, POP.key); fire(POP.nat, fechaTexto(POP.sel, POP.hora)); return; }
+  const n = POP.nat = vivo(POP.nat, POP.key + '.dd__nat');
+  if (n.value !== POP.sel) fire(n, POP.sel);
+  if (POP.natH) { const h = POP.natH = vivo(POP.natH, POP.keyH); if (h.value !== POP.hora) fire(h, POP.hora); }
+  const b = POP.btn.isConnected ? POP.btn : n.parentElement.querySelector('[data-cal]');
+  if (b) {
+    POP.btn = b;
+    const lab = b.querySelector('.dd__v'), t = fechaLabel(POP.sel, POP.hora);
+    lab.textContent = t || 'Elegir día'; lab.classList.toggle('ph', !t);
+  }
+}
+function calDia(iso){
+  POP.sel = iso; calSave();
+  if (POP.conHora) { POP.vista = 'hora'; calRedraw(); } else closePop(true);
+}
 function popClick(ev){
   const b = ev.target.closest('button'); if (!b || !POP) return;
   if (b.dataset.v !== undefined) return popPut(b.dataset.v);
   if (b.dataset.nav) return calGo(POP.y, POP.m + +b.dataset.nav);
-  if (b.dataset.d) return popPut(POP.txt ? fechaTexto(b.dataset.d) : b.dataset.d);
-  if (b.matches('[data-hoy]')) { const h = isoOf(new Date()); return popPut(POP.txt ? fechaTexto(h) : h); }
-  if (b.matches('[data-borrar]')) return popPut('');
+  if (b.dataset.d) return calDia(b.dataset.d);
+  if (b.matches('[data-hoy]')) return calDia(isoOf(new Date()));
+  if (b.matches('[data-borrar]')) { POP.sel = ''; POP.hora = ''; calSave(); return closePop(true); }
+  if (b.matches('[data-vh]')) { POP.vista = 'hora'; return calRedraw(); }
+  if (b.matches('[data-vd]')) { POP.vista = 'dia'; return calRedraw(); }
+  if (b.dataset.hh) { POP.hora = b.dataset.hh + ':' + (POP.hora ? POP.hora.slice(3) : POP.mmP || '00'); POP.mmP = ''; calSave(); return calRedraw(); }
+  if (b.dataset.mm) {
+    if (!POP.hora) { POP.mmP = b.dataset.mm; return calRedraw(); }   // falta la hora: la espera
+    POP.hora = POP.hora.slice(0, 3) + b.dataset.mm; calSave(); return closePop(true);
+  }
+  if (b.matches('[data-sinh]')) { POP.hora = ''; calSave(); return closePop(true); }
+  if (b.matches('[data-listo]')) return closePop(true);
 }
 function popKey(ev){
   if (!POP) return;
   if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
-  if (ev.key === 'Tab') { ev.preventDefault(); closePop(true); return; }
+  if (ev.key === 'Tab') {
+    const f = [...POP.el.querySelectorAll('button:not([tabindex="-1"])')];
+    if (!POP.el.contains(ev.target) || !f.length) { closePop(); return; }
+    ev.preventDefault(); f[(f.indexOf(document.activeElement) + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus(); return;
+  }
   if (!POP.el.contains(ev.target)) {
     if (ev.target === POP.btn && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) { ev.preventDefault(); POP.el.querySelector('[tabindex="0"], .pop__opt.on, button')?.focus(); }
     return;
@@ -1023,7 +1089,7 @@ function vEscribir(g){
         <label class="dato"><span>Tipo</span>${selectHTML('g.tipo', TIPOS, g.tipo)}</label>
         <label class="dato"><span>Formato</span>${selectHTML('g.formato', FORMATOS, g.formato, f => `${f} · ${FMT_WORD[f]}`, f => ({ar: f.replace(':', '/')}))}</label>
         <label class="dato"><span>Duración</span><input data-bind="g.duracion" value="${esc(g.duracion)}" inputmode="decimal" autocomplete="off" placeholder="—" aria-label="Duración buscada en segundos"><em>seg</em></label>
-        <label class="dato"><span>Rodaje</span>${fechaHTML('data-bind="g.fecha"', g.fecha, 'Día de rodaje')}</label>
+        <label class="dato"><span>Rodaje</span>${fechaHTML('data-bind="g.fecha"', g.fecha, 'Día de rodaje', 'data-bind="g.hora"', g.hora)}</label>
       </div>
       <label class="idea"><span>La idea</span><textarea class="in" rows="1" data-bind="g.idea" placeholder="¿De qué va? Contalo en una o dos frases.">${esc(g.idea)}</textarea></label>
     </header>
@@ -1076,7 +1142,7 @@ function coverRead(g, o){
     ['Pieza', esc(g.tipo)],
     ['Formato', `${esc(g.formato)} <small>${FMT_WORD[g.formato] || ''}</small>`],
     ['Duración', target ? `${fmtS(target)}` : `≈ ${fmtS(est)}`],
-    g.fecha ? ['Rodaje', esc(fmtDia(g.fecha))] : null,
+    g.fecha || okHora(g.hora) ? ['Rodaje', esc(diaHora(g.fecha, g.hora))] : null,
     ['Versión', `${esc(g.version || 1)} <small>· ${fmtDate(g.editado)}</small>`],
   ].filter(Boolean);
   return `<header class="cover">
@@ -1209,7 +1275,7 @@ function rodajeHTML(g){
   const done = all.filter(x => ck['p:' + x.p.id]).length;
   const nec = NEC.flatMap(n => g.necesitamos[n.id].filter(it => it.t.trim()).map(it => ({n, it})));
   return `<div class="rod">
-    <header class="rod__head"><span class="lbl">Plan de rodaje${g.fecha ? ' · ' + esc(fmtDia(g.fecha)) : ''}</span><h2 class="h2">${titleMix(g.titulo)}</h2>
+    <header class="rod__head"><span class="lbl">Plan de rodaje${g.fecha || okHora(g.hora) ? ' · ' + esc(diaHora(g.fecha, g.hora)) : ''}</span><h2 class="h2">${titleMix(g.titulo)}</h2>
       ${all.length ? `<div class="rod__prog"><div class="rod__bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><span>${done} de ${all.length} planos</span></div>` : ''}
       <p class="rod__intro">Ordenado por lugar y por plano. Grabás todo lo de un plano antes de mover la cámara. Las letras son las mismas del guion.</p>
     </header>
