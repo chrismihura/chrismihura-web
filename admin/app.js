@@ -357,6 +357,18 @@ function parseLine(raw){
 }
 const unq = s => String(s).replace(/^\s*[“"«]/, '').replace(/[”"»](\s*(\(.*)?)$/, '$1');
 
+/* Lo que se dice va siempre entre comillas, y cómo se dice (lo que está entre paréntesis) va después:
+   Juanpe  “Bueno dale, nos vemos esta noche entonces” (confundido pero aceptando) */
+const COMI = /^[\s“”"«»]+|[\s“”"«»]+$/g;
+function dicho(body, showInt){
+  const acot = [], notas = [];
+  const s = unq(body).replace(/\[([^\]]+)\]/g, (_, x) => { notas.push(x.trim()); return ' '; }).replace(/\(([^()]+)\)/g, (_, x) => { acot.push(x.trim()); return ' '; })
+    .replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').replace(COMI, '').trim();
+  const t = inl(s, showInt);
+  return [t ? `<span class="dicho">“${t}”</span>` : '',
+    ...acot.filter(Boolean).map(x => `<span class="acot">(${esc(x)})</span>`),
+    ...(showInt ? notas.filter(Boolean).map(x => `<span class="int" title="Nota interna: el cliente no la ve">${esc(x)}</span>`) : [])].filter(Boolean).join(' ');
+}
 function inl(s, showInt){
   let h = esc(s);
   h = h.replace(/\[([^\]]+)\]/g, (_, x) => showInt ? `<span class="int" title="Nota interna: el cliente no la ve">${x}</span>` : '');
@@ -377,14 +389,14 @@ function fmtAudio(text, o = {}){
   let out = '', prev = '';
   for (const l of String(text || '').split('\n').map(parseLine)) {
     if (l.k === 'blank') { out += '<div class="ln-gap"></div>'; prev = ''; continue; }
-    const b = inl(l.k === 'txt' ? l.body : unq(l.body), o.int);
+    const b = ['dlg', 'vo', 'q'].includes(l.k) ? dicho(l.body, o.int) : inl(l.k === 'txt' ? l.body : unq(l.body), o.int);
     if (l.k === 'dlg' || l.k === 'vo') {
       const name = l.who || 'Voz en off';
       const key = l.k + '|' + name.toLowerCase();
       if (!b) continue;
       const cont = key === prev ? ' cont' : '';
       prev = key;
-      out += `<div class="ln dlg${l.k === 'vo' ? ' vo' : ''}${cont}"><span class="who" style="--c:${spkC(name)}">${esc(name)}${l.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${b}</span></div>`;
+      out += `<div class="ln dlg${l.k === 'vo' ? ' vo' : ''}${cont}" style="--c:${spkC(name)}"><span class="who">${esc(name)}${l.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${b}</span></div>`;
       continue;
     }
     prev = '';
@@ -1666,10 +1678,10 @@ function dialogs(g){
   return out;
 }
 // En el libreto va solo lo que se dice: sin acotaciones, notas, escenas ni planos (es el machete para los actores)
-const libTexto = body => unq(body).replace(/\[[^\]]*\]/g, ' ').replace(/\(([^()]+)\)/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').trim();
+const libTexto = body => unq(body).replace(/\[[^\]]*\]/g, ' ').replace(/\(([^()]+)\)/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').replace(COMI, '').trim();
 function libLine(x, o, cont){
   const t = libTexto(x.body); if (!t) return '';
-  return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}${cont ? ' cont' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${inl(t, false)}</span></div>`;
+  return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}${cont ? ' cont' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">“${inl(t, false)}”</span></div>`;
 }
 const libEsc = () => '';   // el libreto es solo lo que se dice: nada de escenas, lugares ni planos
 function libretosHTML(g, o = {}){
@@ -1698,7 +1710,7 @@ function libretosHTML(g, o = {}){
       let cue = null;
       // la línea justo antes (si es tuya, no hace falta el pie)
       for (let j = i - 1; j >= 0 && ls[j].e === x.e; j--) { if (!libTexto(ls[j].body)) continue; if (ls[j].who.toLowerCase() !== sel) cue = ls[j]; break; }
-      body += `<div class="lib__item">${cue ? `<div class="lib__cue"><span>Antes</span><span>${esc(cue.who)}: ${inl(libTexto(cue.body), false)}</span></div>` : ''}${h}</div>`;
+      body += `<div class="lib__item">${cue ? `<div class="lib__cue"><span>Antes</span><span>${esc(cue.who)}: “${inl(libTexto(cue.body), false)}”</span></div>` : ''}${h}</div>`;
     });
     if (last) body += '</section>';
   }
