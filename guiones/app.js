@@ -1,0 +1,1816 @@
+/* Guiones — Christophe Mihura (chrismihura.com/guiones)
+   - Christophe entra con su cuenta de Google: escribe, organiza y comparte. Todo se guarda en
+     Firebase (proyecto guiones-chrismihura), así la compu y el celular ven lo mismo.
+   - Un cliente abre chrismihura.com/guiones/?g=<código>: ve solo su guion, sin cuenta y sin poder
+     cambiarlo. Ese link se actualiza solo cada vez que Christophe cambia el guion.
+   - En la compu (localhost) con ?demo: guiones de ejemplo guardados en el navegador. */
+(() => {
+'use strict';
+
+const NOMBRE = 'Christophe Mihura';
+const SITE = 'https://chrismihura.com/guiones/';
+const LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const DEMO = LOCAL && new URLSearchParams(location.search).has('demo');
+
+/* Firebase. Estos datos son públicos a propósito: lo que protege los guiones son las reglas
+   de la base, que solo dejan leer y escribir a la cuenta de Christophe. */
+const FB_V = '13.4.0';
+const FB_CFG = {apiKey: 'AIzaSyDm9K9Xjtp0Q1QjZ2gTXb7Rf3eARTpnF9k', authDomain: 'guiones-chrismihura.firebaseapp.com',
+  projectId: 'guiones-chrismihura', storageBucket: 'guiones-chrismihura.firebasestorage.app',
+  messagingSenderId: '1052968657098', appId: '1:1052968657098:web:589560116d9385acd61433'};
+const RECAPTCHA = '6Lf9v0guAAAAACeRz69kHbN-RI08DLyOV54Kt4fe';
+const MODELOS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];   // el rápido primero; el segundo, de respaldo
+const fbMod = m => import(`https://www.gstatic.com/firebasejs/${FB_V}/firebase-${m}.js`);
+
+/* ================= Vocabulario ================= */
+const ENC = [
+  {id:'gpg',  n:'Gran plano general', s:'Muy amplio'},
+  {id:'pg',   n:'Plano amplio',       s:'Amplio'},
+  {id:'pm',   n:'Plano medio',        s:'Medio'},
+  {id:'pp',   n:'Primer plano',       s:'Primer plano'},
+  {id:'ppp',  n:'Muy cerrado',        s:'Muy cerrado'},
+  {id:'det',  n:'Detalle',            s:'Detalle'},
+  {id:'sh',   n:'Sobre hombro',       s:'Sobre hombro'},
+  {id:'pov',  n:'Subjetiva (POV)',    s:'Subjetiva'},
+  {id:'arch', n:'Material de archivo',s:'Archivo'},
+  {id:'graf', n:'Gráfica / pantalla', s:'Gráfica'},
+];
+const SOP = [
+  {id:'tripode', n:'Trípode'},
+  {id:'mano',    n:'En mano'},
+  {id:'gimbal',  n:'Gimbal'},
+  {id:'slider',  n:'Slider'},
+  {id:'dron',    n:'Dron'},
+];
+const MOV = [
+  {id:'fija',    n:'Fija'},
+  {id:'paneo',   n:'Paneo'},
+  {id:'tilt',    n:'Tilt'},
+  {id:'trav',    n:'Travelling'},
+  {id:'seg',     n:'Seguimiento'},
+  {id:'zoom',    n:'Acercamiento'},
+  {id:'orbital', n:'Orbital'},
+  {id:'foco',    n:'Cambio de foco'},
+];
+const ANG = [
+  {id:'normal',   n:'Normal'},
+  {id:'picado',   n:'Picado'},
+  {id:'contra',   n:'Contrapicado'},
+  {id:'cenital',  n:'Cenital'},
+  {id:'holandes', n:'Holandés'},
+  {id:'ras',      n:'Al ras del piso'},
+];
+const TRANS = [
+  {id:'corte',      n:'Corte'},
+  {id:'continua',   n:'Sin corte',       d:'La toma sigue de corrido'},
+  {id:'match',      n:'Match cut',       d:'Un movimiento empalma con la siguiente'},
+  {id:'negro',      n:'Fundido a negro'},
+  {id:'encadenado', n:'Encadenado',      d:'Una imagen se funde en la otra'},
+  {id:'barrido',    n:'Barrido',         d:'Paneo rápido que tapa el corte'},
+  {id:'loop',       n:'Loop',            d:'El final empalma con el principio'},
+];
+const TIPOS = ['Reel','Publicidad','Sketch','Videoclip','Entrevista','Detrás de escena','Institucional','Otro'];
+const FORMATOS = ['9:16','16:9','1:1','4:5'];
+const FMT_WORD = {'9:16':'Vertical','16:9':'Horizontal','1:1':'Cuadrado','4:5':'Feed'};
+const NEC = [
+  {id:'personas',  n:'Personas',  ph:'Ej.: 2 actores, 1 cadete'},
+  {id:'lugares',   n:'Lugares',   ph:'Ej.: una casa con timbre'},
+  {id:'objetos',   n:'Objetos',   ph:'Ej.: invitación en papel'},
+  {id:'vestuario', n:'Vestuario', ph:'Ej.: remeras lisas, sin logos'},
+];
+const PCOL = ['#FFD600','#FF8A5B','#7FD1C7','#B9A3FF','#F59AC0','#9BD86B','#F2B84B','#6FB7FF','#E6DCC0','#FF6F91'];
+const SCOL = ['#FFD600','#7FD1C7','#FF8A5B','#B9A3FF','#9BD86B','#F59AC0','#6FB7FF','#F2B84B'];
+const WPS = 2.6;           // palabras por segundo al leer en voz alta
+const SIN_TEXTO = 2;       // segundos estimados para una toma sin texto
+const NO_SE_GRABA = ['arch','graf'];
+
+const mapOf = a => Object.fromEntries(a.map(x => [x.id, x]));
+const ENCm = mapOf(ENC), SOPm = mapOf(SOP), MOVm = mapOf(MOV), ANGm = mapOf(ANG), TRm = mapOf(TRANS);
+
+/* ================= Utilidades ================= */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byId = (arr, id) => (arr || []).find(x => x.id === id);
+const pad = n => String(n).padStart(2, '0');
+const okColor = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#FFD600';
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return n > 0 ? n : 0; };
+const clone = o => JSON.parse(JSON.stringify(o));
+const str = v => typeof v === 'string' ? v.trim() : '';
+const okId = v => typeof v === 'string' && /^[A-Za-z0-9_-]{12,40}$/.test(v);
+const cap = s => { s = String(s || ''); const i = s.search(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ¿¡]/); return i < 0 ? s : s.slice(0, i) + s.charAt(i).toUpperCase() + s.slice(i + 1); };
+/* Mayúscula en la primera letra que no esté entre (paréntesis) ni [corchetes] */
+function capText(s){
+  s = String(s || ''); let d = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(' || ch === '[') d++;
+    else if ((ch === ')' || ch === ']') && d) d--;
+    else if (!d && /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(ch)) return s.slice(0, i) + ch.toUpperCase() + s.slice(i + 1);
+  }
+  return s;
+}
+/* Una línea de audio: "Nombre: texto" con mayúscula en el nombre y en el texto */
+function capLine(l){
+  l = String(l || '').trim();
+  const m = l.match(/^([^:\[\]()*"“”]{1,34}?)(\s*:\s*)(.*)$/);
+  return m && /[a-záéíóúñ]/i.test(m[1]) ? cap(m[1]) + ': ' + capText(m[3]) : capText(l);
+}
+const hash = s => { s = String(s || '').trim().replace(/\s+/g, ' '); let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+
+function fmtS(s){
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return `${s} s`;
+  return `${Math.floor(s / 60)}:${pad(s % 60)} min`;
+}
+function fmtDate(ts){
+  if (!ts) return '';
+  return new Date(ts).toLocaleDateString('es-AR', {day:'numeric', month:'short', year:'numeric'}).replace(/\./g, '');
+}
+function fmtDia(iso){
+  if (!iso) return '';
+  const d = new Date(iso + 'T12:00:00');
+  if (isNaN(d)) return iso;
+  return cap(d.toLocaleDateString('es-AR', {weekday:'long', day:'numeric', month:'long'}).replace(/\./g, ''));
+}
+function ago(ts){
+  const d = Math.round((new Date().setHours(0,0,0,0) - new Date(ts).setHours(0,0,0,0)) / 864e5);
+  if (d <= 0) return 'Hoy';
+  if (d === 1) return 'Ayer';
+  if (d < 7) return `Hace ${d} días`;
+  return fmtDate(ts);
+}
+
+/* ================= Estado ================= */
+const LS = 'cm-guiones-v1', PREF = 'cm-guiones-pref';
+const S = { guiones: [], cur: null, view: 'escribir', screen: 'doc', theme: 'cine', q: '', lib: 'todos',
+  visor: null, verCliente: false, ready: false, loadNote: '', auth: 'cargando', user: null };
+const cur = () => S.visor ? S.visor.g : byId(S.guiones, S.cur);
+
+function normalize(g, o = {}){
+  g = Object.assign({ id: uid(), creado: Date.now(), editado: Date.now(), cliente:'', titulo:'', tipo:'Reel', formato:'9:16',
+    duracion:'', fecha:'', version:1, idea:'', planos:[], escenas:[], necesitamos:{} }, g || {});
+  if (!FORMATOS.includes(g.formato)) g.formato = '9:16';
+  if (!TIPOS.includes(g.tipo)) g.tipo = 'Otro';
+  const lk = g.links && typeof g.links === 'object' ? g.links : {};
+  g.links = {}; ['c', 'e'].forEach(a => { if (okId(lk[a])) g.links[a] = lk[a]; });
+  g.necesitamos = Object.assign({}, g.necesitamos);
+  NEC.forEach(n => {
+    const arr = Array.isArray(g.necesitamos[n.id]) ? g.necesitamos[n.id] : [];
+    g.necesitamos[n.id] = arr.map(it => typeof it === 'string' ? {id: uid(), t: it} : Object.assign({id: uid(), t: ''}, it));
+  });
+  g.planos = (Array.isArray(g.planos) ? g.planos : []).map((p, i) =>
+    Object.assign({id: uid(), color: PCOL[i % PCOL.length], enc:'', sop:'', mov:'', ang:'', det:'', lugar:''}, p));
+  g.escenas = (Array.isArray(g.escenas) ? g.escenas : []).map(e => Object.assign({id: uid(), titulo:'', lugar:'', ie:'', dn:'', borrador:'', org:''}, e, {
+    tomas: (Array.isArray(e.tomas) ? e.tomas : []).map(t => Object.assign({id: uid(), plano: null, video:'', audio:'', dur:'', trans:'corte'}, t))
+  }));
+  if (!o.visor) {
+    // Guiones armados antes de la hoja libre: escribimos su borrador a partir de las tomas
+    const L = letters(g);
+    g.escenas.forEach(e => {
+      if (typeof e.borrador !== 'string') e.borrador = '';
+      if (!e.borrador.trim() && e.tomas.some(t => (t.video + t.audio).trim() || t.plano)) {
+        e.borrador = e.tomas.map(t => tomaToText(g, t, L)).filter(Boolean).join('\n\n');
+        e.org = hash(e.borrador);
+      }
+    });
+  }
+  return g;
+}
+function tomaToText(g, t, L){
+  const p = byId(g.planos, t.plano), out = [];
+  let v = String(t.video || '').trim();
+  if (p) {
+    const d = planoTxt(p);
+    const cam = [d.sop, d.mov, d.ang].filter(Boolean).map((x, i) => i ? x.toLowerCase() : x).join(', ');
+    v = `Plano ${L.get(p.id)} · ${(ENCm[p.enc] || {}).n || 'Sin encuadre'}${cam ? ' · ' + cam : ''}${p.det ? ' · ' + p.det : ''}:${v ? ' ' + v : ''}`;
+  }
+  if (v) out.push(v);
+  if (String(t.audio || '').trim()) out.push(String(t.audio).trim());
+  if (t.trans && t.trans !== 'corte') out.push('Transición: ' + (TRm[t.trans] || TRm.corte).n);
+  return out.join('\n');
+}
+
+/* ---------- Guardado ----------
+   Con la cuenta de Christophe: un documento por guion en Firebase (guiones/<id>) y, por cada
+   link compartido, una copia lista para leer (links/<código>).
+   En modo de prueba: todo junto en el navegador (localStorage). */
+const DB = { db: null, on: false, dirty: new Set(), busy: new Set(), again: new Set(), err: false, ck: {}, ckBusy: new Set(), ckAgain: new Set(), unsub: [] };
+let saveT;
+function save(id){
+  if (S.visor) return;
+  if (id) DB.dirty.add(id);
+  setSave('saving');
+  clearTimeout(saveT);
+  saveT = setTimeout(flush, DB.on ? 800 : 300);
+}
+function savePref(){ lsSet(PREF, JSON.stringify({cur: S.cur, theme: S.theme})); }
+async function flush(){
+  if (!DB.on) {
+    if (!DEMO) return;   // sin conexión a la base todavía: queda pendiente
+    DB.dirty.clear();
+    setSave(lsSet(LS, JSON.stringify({v: 2, guiones: S.guiones})) ? 'ok' : 'err');
+    return;
+  }
+  const ids = [...DB.dirty]; DB.dirty.clear();
+  await Promise.all(ids.map(writeDoc));
+  setSave(DB.dirty.size || DB.busy.size ? 'saving' : DB.err ? 'err' : 'ok');
+}
+async function writeDoc(id){
+  if (DB.busy.has(id)) { DB.again.add(id); return; }
+  DB.busy.add(id);
+  try {
+    const g = byId(S.guiones, id), ref = DB.db.doc('guiones/' + id);
+    if (g) { await ref.set({v: 2, editado: g.editado, json: JSON.stringify(g)}); await writeLinks(g); }
+    else await ref.delete();
+    DB.err = false;
+  } catch (e) {
+    DB.err = true;
+    if (e && e.code === 'resource-exhausted') toast('Se llegó al límite de guardado gratis de hoy. Mañana vuelve a andar solo.');
+  }
+  DB.busy.delete(id);
+  if (DB.again.delete(id)) await writeDoc(id);
+}
+/* Links compartidos: guardamos lo que ve cada uno (el cliente, sin notas internas; el equipo,
+   todo) y solo lo reescribimos si cambió algo que ellos ven. */
+const LJ = {};
+async function writeLinks(g){
+  for (const aud of ['c', 'e']) {
+    const id = g.links[aud]; if (!id) continue;
+    const json = JSON.stringify(slim(aud === 'c' ? forClient(g) : g));
+    if (LJ[id] === json) continue;
+    await DB.db.doc('links/' + id).set({aud, editado: g.editado, json});
+    LJ[id] = json;
+  }
+}
+function dropLink(id){ delete LJ[id]; if (DB.on) DB.db.doc('links/' + id).delete().catch(() => {}); }
+function setSave(st){
+  const el = $('#save'); if (!el) return;
+  el.className = 'save ' + (st === 'ok' ? '' : st);
+  el.textContent = st === 'saving' ? 'Guardando…' : st === 'err' ? 'No se pudo guardar' : 'Guardado';
+}
+function touch(g){ g.editado = Date.now(); save(g.id); }
+
+function loadLocal(){
+  try {
+    const d = JSON.parse(lsGet(LS) || 'null');
+    if (d && Array.isArray(d.guiones)) S.guiones = d.guiones.map(g => normalize(g));
+  } catch (e) { /* datos rotos: arrancamos de cero */ }
+  if (!S.guiones.length && typeof window.GUIONES_DEMO === 'function') S.guiones = window.GUIONES_DEMO().map(g => normalize(g));
+  S.guiones.forEach(pruneUnused);
+}
+function loadPref(){
+  try { const p = JSON.parse(lsGet(PREF) || '{}') || {}; S.cur = p.cur || null; S.theme = p.theme === 'papel' ? 'papel' : 'cine'; } catch (e) {}
+}
+function pickCur(){
+  if (!byId(S.guiones, S.cur)) S.cur = S.guiones.length ? [...S.guiones].sort((a, b) => b.editado - a.editado)[0].id : null;
+}
+
+/* Deshacer */
+const H = [];
+function snap(){ const g = cur(); if (!g || S.visor) return; H.push({id: g.id, data: JSON.stringify(g)}); if (H.length > 80) H.shift(); }
+function undo(){
+  const s = H.pop();
+  if (!s) { toast('No hay nada para deshacer'); return; }
+  const g = normalize(JSON.parse(s.data));
+  g.editado = Date.now();
+  const i = S.guiones.findIndex(x => x.id === s.id);
+  if (i >= 0) S.guiones[i] = g; else S.guiones.unshift(g);
+  S.cur = s.id; save(g.id); render(); toast('Listo, deshecho');
+}
+
+/* Tildes del rodaje: con la cuenta se guardan en Firebase; en un link, en el navegador de quien graba */
+const ckKey = id => 'cm-rodaje:' + id;
+function checks(id){
+  if (DB.on && !S.visor) return DB.ck[id] || {};
+  try { return JSON.parse(lsGet(ckKey(id)) || '{}') || {}; } catch (e) { return {}; }
+}
+async function setChecks(id, o){
+  if (DB.on && !S.visor) {
+    DB.ck[id] = o;
+    if (DB.ckBusy.has(id)) { DB.ckAgain.add(id); return; }
+    DB.ckBusy.add(id);
+    try { await DB.db.doc('rodaje/' + id).set({ck: DB.ck[id]}); } catch (e) { toast('No se pudo guardar la tilde'); }
+    DB.ckBusy.delete(id);
+    if (DB.ckAgain.delete(id)) setChecks(id, DB.ck[id]);
+    return;
+  }
+  lsSet(ckKey(id), JSON.stringify(o));
+}
+
+/* ================= Lectura del texto ================= */
+const TAGS = [
+  [/^(m[uú]sica|tema|canci[oó]n)$/i, 'Música'],
+  [/^(sfx|sonido|sonidos|efecto|efectos)$/i, 'SFX'],
+  [/^(texto|textos|placa|cartel|subs?|subt[ií]tulos?|z[oó]calo|gr[aá]fica)$/i, 'Texto'],
+  [/^audio original$/i, 'Audio original'],
+  [/^(nota|ojo|importante)$/i, 'Nota'],
+];
+function parseLine(raw){
+  const line = String(raw).trim();
+  if (!line) return {k:'blank'};
+  let m = line.match(/^([^:\[\]()*"“”]{1,30}?)\s*\((vo|v\.o\.?|off|voz en off)\)\s*:\s*(.*)$/i);
+  if (m) return {k:'vo', who: m[1].trim(), body: m[3]};
+  m = line.match(/^([^:\[\]()*"“”]{1,34}?)\s*:\s*(.*)$/);
+  if (m && /[a-záéíóúñ]/i.test(m[1])) {
+    const pre = m[1].trim(), body = m[2];
+    let mm;
+    if ((mm = pre.match(/^(?:vo|v\.o\.?|voz en off|off)(?:\s+(.+))?$/i))) return {k:'vo', who: mm[1] ? mm[1].trim() : '', body};
+    if (/^(pregunta|p)$/i.test(pre)) return {k:'q', body};
+    if (/^(audio|video|transici[oó]n)$/i.test(pre)) return {k:'txt', body};
+    if (/^plano\b/i.test(pre)) return {k:'txt', body: line};
+    for (const [re, tag] of TAGS) if (re.test(pre)) return {k:'tag', tag, body};
+    if (pre.split(/\s+/).length <= 3) return {k:'dlg', who: pre, body};
+  }
+  return {k:'txt', body: line};
+}
+const unq = s => String(s).replace(/^\s*[“"«]/, '').replace(/[”"»](\s*(\(.*)?)$/, '$1');
+
+function inl(s, showInt){
+  let h = esc(s);
+  h = h.replace(/\[([^\]]+)\]/g, (_, x) => showInt ? `<span class="int" title="Nota interna: el cliente no la ve">${x}</span>` : '');
+  h = h.replace(/\*([^*]+)\*/g, '<mark>$1</mark>');
+  h = h.replace(/\(([^()]+)\)/g, '<span class="acot">($1)</span>');
+  return h.replace(/[ \t]{2,}/g, ' ').trim();
+}
+const trimGaps = h => h.replace(/^(<div class="ln-gap"><\/div>)+|(<div class="ln-gap"><\/div>)+$/g, '');
+
+let LET = new Map(), SPK = new Map();
+const spkC = who => (SPK.get(String(who || 'Voz en off').toLowerCase()) || {}).c || 'var(--ink3)';
+
+function fmtAudio(text, o = {}){
+  let out = '', prev = '';
+  for (const l of String(text || '').split('\n').map(parseLine)) {
+    if (l.k === 'blank') { out += '<div class="ln-gap"></div>'; prev = ''; continue; }
+    const b = inl(l.k === 'txt' ? l.body : unq(l.body), o.int);
+    if (l.k === 'dlg' || l.k === 'vo') {
+      const name = l.who || 'Voz en off';
+      const key = l.k + '|' + name.toLowerCase();
+      if (!b) continue;
+      const cont = key === prev ? ' cont' : '';
+      prev = key;
+      out += `<div class="ln dlg${l.k === 'vo' ? ' vo' : ''}${cont}"><span class="who" style="--c:${spkC(name)}">${esc(name)}${l.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${b}</span></div>`;
+      continue;
+    }
+    prev = '';
+    if (!b) continue;
+    if (l.k === 'q') out += `<div class="ln dlg q"><span class="who">Pregunta</span><span class="say">${b}</span></div>`;
+    else if (l.k === 'tag') out += `<div class="ln tag"><span class="pill">${esc(l.tag)}</span><span class="say">${b}</span></div>`;
+    else out += `<div class="ln txt">${b}</div>`;
+  }
+  return trimGaps(out);
+}
+function fmtVideo(text, o = {}){
+  let out = '';
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) { out += '<div class="ln-gap"></div>'; continue; }
+    const m = line.match(/^([^:\[\]()*]{1,22}?)\s*:\s*(.*)$/);
+    let done = false;
+    if (m) for (const [re, tag] of TAGS) if (re.test(m[1].trim())) {
+      const b = inl(m[2], o.int);
+      if (b) out += `<div class="ln tag"><span class="pill">${esc(tag)}</span><span class="say">${b}</span></div>`;
+      done = true; break;
+    }
+    if (done) continue;
+    const b = inl(line, o.int);
+    if (b) out += `<p class="ln">${b}</p>`;
+  }
+  return trimGaps(out);
+}
+function fmtPara(text, o = {}){
+  return String(text || '').split('\n').map(l => inl(l, o.int)).filter(Boolean).map(l => `<p>${l}</p>`).join('');
+}
+
+/* ================= Cálculos ================= */
+const countWords = s => (String(s).match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]+/g) || []).length;
+function spoken(text){
+  let w = 0;
+  for (const l of String(text || '').split('\n').map(parseLine)) {
+    if (l.k === 'dlg' || l.k === 'vo' || l.k === 'q' || l.k === 'txt') w += countWords(l.body.replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' '));
+  }
+  return w;
+}
+const autoSecs = t => { const w = spoken(t.audio); return w ? w / WPS + 0.4 : SIN_TEXTO; };
+const tomaSecs = t => num(t.dur) || autoSecs(t);
+const escSecs = e => e.tomas.reduce((a, t) => a + tomaSecs(t), 0);
+const totSecs = g => g.escenas.reduce((a, e) => a + escSecs(e), 0);
+const nTomas = g => g.escenas.reduce((a, e) => a + e.tomas.length, 0);
+
+function letters(g){
+  const m = new Map(); let i = 0;
+  const L = n => { let s = ''; n++; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+  for (const e of g.escenas) for (const t of e.tomas) if (t.plano && !m.has(t.plano) && byId(g.planos, t.plano)) m.set(t.plano, L(i++));
+  for (const p of g.planos) if (!m.has(p.id)) m.set(p.id, L(i++));
+  return m;
+}
+function speakers(g){
+  const m = new Map(); let i = 0;
+  for (const e of g.escenas) for (const t of e.tomas) for (const l of String(t.audio || '').split('\n').map(parseLine)) {
+    if (l.k === 'dlg' || l.k === 'vo') {
+      const name = l.who || 'Voz en off', k = name.toLowerCase();
+      if (!m.has(k)) m.set(k, {name, c: SCOL[i++ % SCOL.length]});
+    }
+  }
+  return m;
+}
+function prep(g){ LET = letters(g); SPK = speakers(g); }
+function pruneUnused(g){
+  const used = new Set(); g.escenas.forEach(e => e.tomas.forEach(t => t.plano && used.add(t.plano)));
+  const before = g.planos.length; g.planos = g.planos.filter(p => used.has(p.id));
+  return g.planos.length !== before;
+}
+function planoTxt(p){
+  const graba = !NO_SE_GRABA.includes(p.enc);
+  return {
+    enc: (ENCm[p.enc] || {}).s || 'Sin encuadre',
+    sop: graba ? ((SOPm[p.sop] || {}).n || '') : '',
+    mov: graba ? ((MOVm[p.mov] || {}).n || '') : '',
+    ang: graba && p.ang && p.ang !== 'normal' ? ((ANGm[p.ang] || {}).n || '') : '',
+    nota: p.enc === 'arch' ? 'Material ya grabado' : p.enc === 'graf' ? 'Se arma en edición' : '',
+  };
+}
+const IE = {INT: 'Interior', EXT: 'Exterior'}, DN = {'DÍA': 'De día', NOCHE: 'De noche'};
+const lugarOf = e => [e.lugar, IE[e.ie], DN[e.dn] && (IE[e.ie] ? DN[e.dn].toLowerCase() : DN[e.dn])].filter(Boolean).join(' · ');
+const fmtClass = f => f === '16:9' ? 'fmt-h' : (f === '1:1' || f === '4:5') ? 'fmt-s' : 'fmt-v';
+function titleMix(t){
+  const w = String(t || 'Sin título').trim().split(/\s+/);
+  if (w.length === 1) return esc(w[0]);
+  const last = w.pop();
+  return `${esc(w.join(' '))} <i>${esc(last)}</i>`;
+}
+const WM = `<span class="wm">Christophe <i>Mihura</i></span>`;
+
+/* Estado de cada escena respecto de su hoja libre */
+function escState(e){
+  const has = e.borrador.trim();
+  if (!has) return e.tomas.length ? 'ok' : 'vacia';
+  if (!e.tomas.length) return 'nueva';
+  return e.org === hash(e.borrador) ? 'ok' : 'cambio';
+}
+const pendientes = g => g.escenas.filter(e => ['nueva', 'cambio'].includes(escState(e)));
+
+/* Si cambiás una toma desde el Guion, la hoja de Escribir se reescribe para que diga lo mismo
+   (solo en escenas que ya estaban organizadas: un texto a medio escribir no se toca). */
+function escSig(g, e, L){
+  return JSON.stringify(e.tomas.map(t => { const p = byId(g.planos, t.plano); return [t.video, t.audio, t.trans, p && [L.get(p.id), p.enc, p.sop, p.mov, p.ang, p.det]]; }));
+}
+function sigs(g){ const L = letters(g); return new Map(g.escenas.map(e => [e.id, ['ok', 'vacia'].includes(escState(e)) ? escSig(g, e, L) : null])); }
+function syncDrafts(g, before){
+  const L = letters(g); let n = 0;
+  g.escenas.forEach(e => {
+    const b = before.get(e.id);
+    if (b == null || escSig(g, e, L) === b) return;
+    e.borrador = e.tomas.map(t => tomaToText(g, t, L)).filter(Boolean).join('\n\n');
+    e.org = hash(e.borrador); n++;
+  });
+  if (n) touch(g);
+}
+
+/* ================= Íconos ================= */
+let SVGN = 0;
+const FIG = '<circle cx="0" cy="-39" r="10"/><path d="M-16-24q0-4 4-4h24q4 0 4 4l-2 36h-28z"/><path d="M-12 12h10l-1 38h-7zM2 12h10l-2 38h-7z"/>';
+const fig = (cx, cy, k, op = 1) => `<g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${k.toFixed(3)})" fill="currentColor" fill-opacity="${op}">${FIG}</g>`;
+function frameInner(enc, W, H){
+  const cx = W / 2, ground = (y) => `<path d="M0 ${y.toFixed(1)}H${W}" stroke="currentColor" stroke-opacity=".4" stroke-width="2"/>`;
+  let k;
+  switch (enc) {
+    case 'gpg': k = H * .26 / 100; return ground(H * .8) + fig(cx, H * .8 - 50 * k, k);
+    case 'pg':  k = H * .72 / 100; return ground(H * .9) + fig(cx, H * .9 - 50 * k, k);
+    case 'pm':  k = H * .9 / 62;   return fig(cx, H * .1 + 50 * k, k);
+    case 'pp':  k = H * .88 / 36;  return fig(cx, H * .12 + 50 * k, k);
+    case 'ppp': k = H * .8 / 20;   return fig(cx, H * .55 + 39 * k, k);
+    case 'sh':  { const k1 = H * .62 / 36, k2 = H * 1.15 / 36;
+                  return fig(W * .64, H * .3 + 50 * k1, k1) + fig(W * .02, H * .05 + 50 * k2, k2, .35); }
+    case 'pov': { const s = Math.min(W, H);
+                  return `<g fill="currentColor"><rect x="${(cx - s * .2).toFixed(1)}" y="${(H * .3).toFixed(1)}" width="${(s * .4).toFixed(1)}" height="${(s * .62).toFixed(1)}" rx="${(s * .06).toFixed(1)}" fill-opacity=".35"/>
+                  <ellipse cx="${(cx - s * .3).toFixed(1)}" cy="${(H * .92).toFixed(1)}" rx="${(s * .16).toFixed(1)}" ry="${(s * .34).toFixed(1)}" transform="rotate(-22 ${(cx - s * .3).toFixed(1)} ${(H * .92).toFixed(1)})"/>
+                  <ellipse cx="${(cx + s * .3).toFixed(1)}" cy="${(H * .92).toFixed(1)}" rx="${(s * .16).toFixed(1)}" ry="${(s * .34).toFixed(1)}" transform="rotate(22 ${(cx + s * .3).toFixed(1)} ${(H * .92).toFixed(1)})"/></g>`; }
+    case 'det': { const s = Math.min(W, H) * .62, y = H / 2;
+                  return `<g fill="currentColor"><rect x="${(cx - s * .46).toFixed(1)}" y="${(y - s * .4).toFixed(1)}" width="${(s * .72).toFixed(1)}" height="${(s * .86).toFixed(1)}" rx="${(s * .12).toFixed(1)}"/></g>
+                  <path d="M${(cx + s * .26).toFixed(1)} ${(y - s * .16).toFixed(1)}h${(s * .1).toFixed(1)}a${(s * .17).toFixed(1)} ${(s * .17).toFixed(1)} 0 0 1 0 ${(s * .34).toFixed(1)}h-${(s * .1).toFixed(1)}" fill="none" stroke="currentColor" stroke-width="${(s * .09).toFixed(1)}"/>
+                  <path d="M${(cx - s * .22).toFixed(1)} ${(y - s * .56).toFixed(1)}q${(s * .08).toFixed(1)} -${(s * .1).toFixed(1)} 0 -${(s * .2).toFixed(1)}M${(cx + s * .02).toFixed(1)} ${(y - s * .56).toFixed(1)}q${(s * .08).toFixed(1)} -${(s * .1).toFixed(1)} 0 -${(s * .2).toFixed(1)}" fill="none" stroke="currentColor" stroke-opacity=".6" stroke-width="${(s * .05).toFixed(1)}" stroke-linecap="round"/>`; }
+    case 'arch': { const x1 = W * .22, x2 = W * .78, hs = Math.min(W, H) * .07; let holes = '';
+                  for (let y = hs; y < H; y += hs * 2.4) holes += `<rect x="${(x1 - hs * 1.6).toFixed(1)}" y="${y.toFixed(1)}" width="${hs.toFixed(1)}" height="${hs.toFixed(1)}" rx="1"/><rect x="${(x2 + hs * .6).toFixed(1)}" y="${y.toFixed(1)}" width="${hs.toFixed(1)}" height="${hs.toFixed(1)}" rx="1"/>`;
+                  return `<g fill="currentColor">${holes}<rect x="${(x1 + 3).toFixed(1)}" y="${(H * .2).toFixed(1)}" width="${(x2 - x1 - 6).toFixed(1)}" height="${(H * .26).toFixed(1)}" rx="2" fill-opacity=".55"/><rect x="${(x1 + 3).toFixed(1)}" y="${(H * .54).toFixed(1)}" width="${(x2 - x1 - 6).toFixed(1)}" height="${(H * .26).toFixed(1)}" rx="2" fill-opacity=".55"/></g>
+                  <path d="M${x1.toFixed(1)} 0V${H}M${x2.toFixed(1)} 0V${H}" stroke="currentColor" stroke-width="2.5"/>`; }
+    case 'graf': { const s = Math.min(W, H) * .5, y = H * .42;
+                  return `<g fill="currentColor"><rect x="${(cx - s * .5).toFixed(1)}" y="${(y - s * .5).toFixed(1)}" width="${s.toFixed(1)}" height="${(s * .2).toFixed(1)}" rx="2"/><rect x="${(cx - s * .1).toFixed(1)}" y="${(y - s * .5).toFixed(1)}" width="${(s * .2).toFixed(1)}" height="${(s * .95).toFixed(1)}" rx="2"/>
+                  <rect x="${(cx - s * .6).toFixed(1)}" y="${(y + s * .66).toFixed(1)}" width="${(s * 1.2).toFixed(1)}" height="${(s * .08).toFixed(1)}" rx="1" fill-opacity=".5"/><rect x="${(cx - s * .42).toFixed(1)}" y="${(y + s * .84).toFixed(1)}" width="${(s * .84).toFixed(1)}" height="${(s * .08).toFixed(1)}" rx="1" fill-opacity=".5"/></g>`; }
+    default: { const s = Math.min(W, H) * .22;
+               return `<path d="M${cx} ${(H / 2 - s).toFixed(1)}v${(s * 2).toFixed(1)}M${(cx - s).toFixed(1)} ${H / 2}h${(s * 2).toFixed(1)}" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-opacity=".7"/>`; }
+  }
+}
+function frameSVG(enc, fmt){
+  const [a, b] = String(fmt || '9:16').split(':').map(Number);
+  let W = 100, H = 100;
+  if (a > b) H = +(100 * b / a).toFixed(2); else if (a < b) W = +(100 * a / b).toFixed(2);
+  const id = 'fc' + (++SVGN);
+  const dashed = enc ? '' : ' stroke-dasharray="7 6"';
+  return `<svg viewBox="-3 -3 ${W + 6} ${H + 6}" aria-hidden="true"><defs><clipPath id="${id}"><rect width="${W}" height="${H}" rx="6"/></clipPath></defs>`
+    + `<rect width="${W}" height="${H}" rx="6" fill="currentColor" fill-opacity="${enc ? .1 : 0}" stroke="currentColor" stroke-width="3.5"${dashed}/>`
+    + `<g clip-path="url(#${id})">${frameInner(enc, W, H)}</g></svg>`;
+}
+const SOPI = {
+  tripode: '<rect x="7" y="3" width="10" height="7" rx="1.5"/><circle cx="12" cy="6.5" r="1.7"/><path d="M12 10v3M12 13l-6 8M12 13l6 8M12 13v8"/>',
+  mano:    '<rect x="4" y="5" width="12" height="9" rx="1.6"/><path d="M16 8.5l4-2v7.5l-4-2"/><path d="M3 19c1.5-1.2 3 1.2 4.5 0s3 1.2 4.5 0 3 1.2 4.5 0 3 1.2 4.5 0"/>',
+  gimbal:  '<rect x="8" y="2.5" width="8" height="6" rx="1.4"/><path d="M5 5.5v3.5a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 9V5.5"/><path d="M12 11.5v3"/><rect x="10" y="14.5" width="4" height="7" rx="2"/>',
+  slider:  '<rect x="9" y="4" width="7" height="6" rx="1.3"/><path d="M12.5 10v4M2 15h20M4.5 15v5M19.5 15v5"/><path d="M5 7H2.5m0 0L4 5.5M2.5 7 4 8.5M19.5 7H22m0 0-1.5-1.5M22 7l-1.5 1.5"/>',
+  dron:    '<circle cx="5" cy="5" r="2.6"/><circle cx="19" cy="5" r="2.6"/><circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="19" r="2.6"/><path d="M7 7l2.6 2.6M17 7l-2.6 2.6M7 17l2.6-2.6M17 17l-2.6-2.6"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1"/>',
+};
+const ico = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const UI = {
+  escribir: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  guion:    '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/>',
+  rodaje:   '<path d="M4 9h16v11H4z"/><path d="M4 9l2.5-5 3.2 1.3L7.3 9M10.5 9l2.4-4.6 3.2 1.3L13.8 9"/>',
+  libretos: '<path d="M4 5h12v9H9l-4 4v-4H4z"/><path d="M18 9h2v9h-1v3l-3-3h-6v-2"/>',
+  back:     '<path d="M15 5l-7 7 7 7"/>',
+  share:    '<path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v8h14v-8"/>',
+  more:     '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  spark:    '<path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  plus:     '<path d="M12 5v14M5 12h14"/>',
+  close:    '<path d="M6 6l12 12M18 6L6 18"/>',
+  edit:     '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+};
+
+/* ================= Plantillas ================= */
+const TPL = {
+  blanco:     { n:'En blanco', d:'Una hoja libre para empezar a escribir.', ico:'', tipo:'Reel', esc:[''] },
+  spot:       { n:'Publicidad', d:'Gancho, desarrollo y cierre con la marca.', ico:'det', tipo:'Publicidad', esc:['El gancho', 'Desarrollo', 'Cierre con la marca'], dur:'30' },
+  sketch:     { n:'Sketch con diálogos', d:'Una conversación grabada en amplio y en cerrado.', ico:'sh', tipo:'Sketch', esc:['La conversación'] },
+  entrevista: { n:'Entrevista', d:'Las preguntas y lo que esperás que respondan.', ico:'pm', tipo:'Entrevista', esc:['Pregunta 1', 'Pregunta 2', 'Pregunta 3'] },
+  bts:        { n:'Detrás de escena', d:'El problema, el proceso y el resultado.', ico:'pg', tipo:'Detrás de escena', esc:['El problema', 'El proceso', 'El resultado'] },
+  vo:         { n:'Voz en off', d:'Un texto narrado con imágenes que lo acompañan.', ico:'arch', tipo:'Reel', esc:[''] },
+};
+function mkToma(plano = null, video = '', audio = ''){ return {id: uid(), plano, video, audio, dur:'', trans:'corte'}; }
+function mkEscena(titulo = ''){ return {id: uid(), titulo, lugar:'', ie:'', dn:'', borrador:'', org:'', tomas: []}; }
+function mkPlano(enc = '', o = {}){ return Object.assign({id: uid(), color: '', enc, sop:'', mov:'', ang:'normal', det:'', lugar:''}, o); }
+function fromTemplate(k){
+  const t = TPL[k] || TPL.blanco;
+  return normalize({id: uid(), creado: Date.now(), editado: Date.now(), tipo: t.tipo, duracion: t.dur || '', escenas: t.esc.map(mkEscena)});
+}
+
+/* ================= Organizar ================= */
+/* Modo simple: reglas sobre lo que escribiste */
+const KW = {
+  enc: [[/primer[ií]simo|muy cerrado|extreme close/i,'ppp'],[/detalle|inserto|\binsert\b|macro/i,'det'],[/sobre (el )?hombro|contraplano|over ?shoulder/i,'sh'],[/subjetiva|\bpov\b/i,'pov'],[/material de archivo|\barchivo\b|videos? viejos?/i,'arch'],[/gr[aá]fica|\blogo\b|placa|animaci[oó]n|texto en pantalla/i,'graf'],[/gran plano general|plano general|muy abierto|muy amplio/i,'gpg'],[/plano amplio|plano abierto|\bamplio\b|plano entero|cuerpo entero/i,'pg'],[/primer plano|close ?up|\bcerrado\b/i,'pp'],[/plano medio|\bmedio\b/i,'pm']],
+  sop: [[/tr[ií]pode/i,'tripode'],[/en mano|c[aá]mara en mano|handheld|al hombro/i,'mano'],[/gimbal|estabilizador|ronin/i,'gimbal'],[/slider/i,'slider'],[/\bdron|drone|a[eé]rea/i,'dron']],
+  mov: [[/paneo|panea/i,'paneo'],[/\btilt/i,'tilt'],[/travell?ing|desplaza/i,'trav'],[/seguimiento|lo seguimos|la seguimos|seguimos a|sigue a/i,'seg'],[/zoom|se acerca|acercamiento/i,'zoom'],[/orbital|gira alrededor/i,'orbital'],[/cambio de foco|rack ?focus/i,'foco'],[/\bfij[oa]\b|est[aá]tic/i,'fija']],
+  ang: [[/contrapicado|desde abajo/i,'contra'],[/\bpicado/i,'picado'],[/cenital|desde arriba|vista de arriba/i,'cenital'],[/holand[eé]s/i,'holandes'],[/al ras|desde el piso/i,'ras']],
+  trans: [[/fundido a negro|funde a negro|\ba negro\b/i,'negro'],[/encadenad|se funde/i,'encadenado'],[/barrido/i,'barrido'],[/match ?cut/i,'match'],[/\bloop\b/i,'loop'],[/sin corte|de corrido|plano secuencia/i,'continua']],
+};
+const pick = (list, s) => { for (const [re, v] of list) if (re.test(s)) return v; return ''; };
+function organizeLocal(g, list){
+  const byLetter = new Map([...letters(g)].map(([id, l]) => [l, id]));
+  const res = {escenas: [], planos: [], necesitamos: {personas: [], lugares: [], objetos: [], vestuario: []}};
+  const keyId = new Map(); let n = 0;
+  for (const e of list) {
+    const tomas = [];
+    let c = null;
+    const close = () => { if (c && (c.video.length || c.audio.length)) tomas.push(c); c = null; };
+    const open = () => { if (!c) c = {plano: null, video: [], audio: [], trans: 'corte'}; };
+    for (const raw of String(e.borrador).split('\n')) {
+      let line = raw.trim();
+      if (!line) { close(); continue; }
+      let m = line.match(/^transici[oó]n\s*:\s*(.+)$/i);
+      if (m) { open(); c.trans = pick(KW.trans, m[1]) || 'corte'; continue; }
+      m = line.match(/^plano\s+([A-Z]{1,2})\b[^:]*:\s*(.*)$/);
+      if (m && byLetter.has(m[1])) { close(); open(); c.plano = byLetter.get(m[1]); if (m[2]) c.video.push(m[2]); continue; }
+      const k = parseLine(line).k;
+      if (k === 'dlg' || k === 'vo' || k === 'q' || k === 'tag') { open(); c.audio.push(line); continue; }
+      const tr = pick(KW.trans, line);
+      if (tr && c && line.length < 40) { c.trans = tr; continue; }
+      if (c && c.audio.length) close();
+      open(); c.video.push(line);
+      if (tr) c.trans = tr;
+    }
+    close();
+    tomas.forEach(t => {
+      const v = t.video.join('\n');
+      if (!t.plano) {
+        const sop = pick(KW.sop, v), mov = pick(KW.mov, v), ang = pick(KW.ang, v);
+        let enc = pick(KW.enc, v);
+        if (enc || sop || mov || ang) {
+          if (!enc) enc = 'pm';   // dice cómo va la cámara pero no el encuadre: plano medio, se cambia con un toque
+          const key = [enc, sop, mov, ang].join('|');
+          if (!keyId.has(key)) {
+            const id = 'n' + (++n), graba = !NO_SE_GRABA.includes(enc);
+            keyId.set(key, id);
+            res.planos.push({id, enc, sop: graba ? (sop || 'tripode') : '', mov: graba ? (mov || 'fija') : '', ang: ang || 'normal', det: v.split(/[.\n]/)[0].slice(0, 70)});
+          }
+          t.plano = keyId.get(key);
+        }
+      }
+      t.video = v; t.audio = t.audio.join('\n');
+    });
+    res.escenas.push({clave: e.id, tomas});
+  }
+  return res;
+}
+
+/* Organizar completo: Gemini (Firebase AI Logic) ordena la hoja libre en tomas y planos.
+   Si no responde, se usa el modo simple de arriba. */
+let MODEL_P = null;
+function getModels(){
+  if (!MODEL_P) MODEL_P = (async () => {
+    try {
+      if (!FB.app) {   // modo de prueba: Firebase solo para el organizador
+        if (!DEMO) return null;
+        FB.app = (await fbMod('app')).initializeApp(FB_CFG);
+      }
+      await startAppCheck();
+      const m = await fbMod('ai');
+      const ai = m.getAI(FB.app, {backend: new m.GoogleAIBackend()});
+      return MODELOS.map(model => m.getGenerativeModel(ai, {model, generationConfig: {responseMimeType: 'application/json', temperature: 0.3}}));
+    } catch (e) { MODEL_P = null; return null; }
+  })();
+  return MODEL_P;
+}
+function promptFor(g, list){
+  const L = letters(g);
+  const planos = g.planos.map(p => ({id: p.id, letra: L.get(p.id), enc: p.enc, sop: p.sop, mov: p.mov, ang: p.ang, det: p.det, lugar: p.lugar}));
+  const nec = NEC.map(n => `${n.n}: ${g.necesitamos[n.id].map(it => it.t).filter(Boolean).join('; ') || '—'}`).join('\n');
+  const escenas = list.map(e => `### Escena clave "${e.id}"${e.titulo ? ` — título: ${e.titulo}` : ''}${e.lugar ? ` — lugar: ${e.lugar}` : ''}\n${e.borrador.trim()}`).join('\n\n');
+  return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, sin formato. Tu trabajo es ordenar ese borrador en un guion técnico de tomas, sin cambiar sus ideas.
+
+Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta forma:
+{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","trans":"corte"}]}],
+ "planos":[{"id":"","enc":"","sop":"","mov":"","ang":"","det":"","lugar":""}],
+ "necesitamos":{"personas":[],"lugares":[],"objetos":[],"vestuario":[]}}
+
+Reglas:
+1. Una toma es un plano de cámara continuo. Si cambia el encuadre, la posición de la cámara o el lugar, es otra toma. Respetá el orden del borrador.
+2. "video": qué se ve, en frases cortas y claras. "audio": qué se escucha, una cosa por línea (separadas con \\n), con este formato:
+   - Diálogo: "Nombre: lo que dice"
+   - Voz en off: "VO Nombre: texto"
+   - Música, sonido o texto en pantalla: "Música: …", "SFX: …", "Texto: …"
+   - Entrevistas: "Pregunta: …" y "Nombre: respuesta"
+   - Cómo lo dice o qué hace, entre paréntesis: "Sergio: (sonriendo) Hola"
+3. Usá solo lo que escribió el autor. No inventes diálogos, acciones, personajes ni datos. Corregí ortografía y mayúsculas (cada texto empieza con mayúscula), pero mantené sus palabras.
+4. Lo que esté entre [corchetes] son notas internas que el cliente no ve: copialas tal cual, con sus corchetes, en "video" o "audio" según de qué hablen. Lo que esté entre *asteriscos* es un resaltado: mantenelo.
+5. Un plano es una posición de cámara. Si dos tomas se graban desde la misma posición (por ejemplo, la misma conversación en plano amplio), usan el MISMO plano. Si una línea dice "Plano A" (u otra letra), usá el plano existente con esa letra. Reusá planos existentes cuando corresponda (usá su "id"). Para planos nuevos, usá ids "n1", "n2", etc., y listalos en "planos".
+6. Valores permitidos:
+   - enc (encuadre): gpg (gran plano general), pg (plano amplio), pm (plano medio), pp (primer plano), ppp (muy cerrado), det (detalle), sh (sobre hombro), pov (subjetiva), arch (material de archivo ya grabado), graf (gráfica, logo o texto armado en edición).
+   - sop (cámara): tripode, mano, gimbal, slider, dron. Vacío si enc es arch o graf.
+   - mov: fija, paneo, tilt, trav (travelling), seg (seguimiento), zoom, orbital, foco (cambio de foco). Vacío si enc es arch o graf.
+   - ang: normal, picado, contra (contrapicado), cenital, holandes, ras.
+   - trans (cómo pasa a la toma siguiente): corte, continua, match, negro (fundido a negro), encadenado, barrido, loop. Por defecto "corte". Una línea "Transición: …" del borrador va acá.
+   - ie: "INT", "EXT" o "". dn: "DÍA", "NOCHE" o "". Solo si se deduce del texto.
+   Si el autor no dice cómo va la cámara, elegí lo más lógico para ese tipo de video (en general tripode, fija, normal).
+7. "det" del plano: qué encuadra, corto y con mayúscula (ej.: "Sergio a cámara en el depósito"). "lugar" del plano: solo si se graba en un lugar distinto al de su escena.
+8. Escena: devolvé la misma "clave". "titulo": si la escena no tiene, uno corto (2 a 5 palabras). "lugar": dónde pasa, solo si el borrador lo dice o se deduce sin dudas; si no, "". Nunca copies nombres de los ejemplos de estas reglas.
+9. "necesitamos": solo lo NUEVO que hace falta para grabar estas escenas y no está en la lista actual: personas (actores o roles), lugares, objetos y vestuario. Frases cortas que empiezan con mayúscula.
+
+Datos del guion:
+Tipo de video: ${g.tipo}. Formato: ${g.formato} (${FMT_WORD[g.formato]}). Cliente: ${g.cliente || '—'}. Título: ${g.titulo || '—'}.
+La idea: ${g.idea || '—'}
+Planos que ya existen: ${JSON.stringify(planos)}
+Lo que ya está en "necesitamos":
+${nec}
+
+Escenas para ordenar:
+${escenas}`;
+}
+function parseJSON(txt){
+  const s = String(txt || ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('sin JSON');
+  return JSON.parse(s.slice(a, b + 1));
+}
+function applyOrg(g, list, res){
+  const ok = (arr, v) => arr.some(x => x.id === v) ? v : '';
+  const L = letters(g), byLetter = new Map([...L].map(([id, l]) => [l, id]));
+  const idMap = new Map();
+  // Colores libres: no se repiten con los planos que siguen en uso en otras escenas
+  const otros = new Set();
+  g.escenas.forEach(e => { if (!list.includes(e)) e.tomas.forEach(t => t.plano && otros.add(t.plano)); });
+  const usedC = new Set(g.planos.filter(p => otros.has(p.id)).map(p => p.color));
+  const nuevos = [];
+  (Array.isArray(res.planos) ? res.planos : []).forEach(p => {
+    if (!p || !p.id) return;
+    const pid = String(p.id), have = byId(g.planos, pid) || byId(g.planos, byLetter.get(pid));
+    if (have) { idMap.set(pid, have.id); usedC.add(have.color); } else nuevos.push([pid, p]);
+  });
+  nuevos.forEach(([pid, p]) => {
+    const enc = ok(ENC, p.enc), graba = !NO_SE_GRABA.includes(enc);
+    const color = PCOL.find(c => !usedC.has(c)) || PCOL[g.planos.length % PCOL.length]; usedC.add(color);
+    const np = mkPlano(enc, {sop: graba ? ok(SOP, p.sop) || 'tripode' : '', mov: graba ? ok(MOV, p.mov) || 'fija' : '', ang: ok(ANG, p.ang) || 'normal',
+      det: capText(str(p.det)).slice(0, 140), lugar: capText(str(p.lugar)).slice(0, 90), color});
+    g.planos.push(np); idMap.set(pid, np.id);
+  });
+  const resolve = id => { id = String(id || ''); return idMap.get(id) || (byId(g.planos, id) ? id : byLetter.get(id)) || null; };
+  const done = new Set();
+  (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => {
+    const e = list.find(y => y.id === String(x && x.clave)); if (!e || done.has(e.id)) return;
+    const tomas = (Array.isArray(x.tomas) ? x.tomas : []).map(t => {
+      const nt = mkToma(resolve(t.plano), capText(str(t.video)), str(t.audio).split('\n').map(capLine).filter(Boolean).join('\n'));
+      nt.trans = ok(TRANS, t.trans) || 'corte';
+      return nt;
+    }).filter(t => t.video || t.audio || t.plano);
+    if (!tomas.length) return;
+    e.tomas = tomas;
+    if (!e.titulo.trim() && str(x.titulo)) e.titulo = cap(str(x.titulo)).slice(0, 80);
+    if (!e.lugar.trim() && str(x.lugar)) e.lugar = cap(str(x.lugar)).slice(0, 90);
+    if (!e.ie && ['INT', 'EXT'].includes(x.ie)) e.ie = x.ie;
+    if (!e.dn && ['DÍA', 'NOCHE'].includes(x.dn)) e.dn = x.dn;
+    e.org = hash(e.borrador);
+    done.add(e.id);
+  });
+  const nec = res.necesitamos && typeof res.necesitamos === 'object' ? res.necesitamos : {};
+  NEC.forEach(n => {
+    const have = g.necesitamos[n.id].map(it => it.t.toLowerCase().replace(/\[[^\]]*\]/g, '').trim());
+    (Array.isArray(nec[n.id]) ? nec[n.id] : []).forEach(t => {
+      t = cap(str(t)); const low = t.toLowerCase();
+      if (t && !have.some(h => h === low || h.includes(low) || low.includes(h))) { g.necesitamos[n.id].push({id: uid(), t}); have.push(low); }
+    });
+  });
+  return done;
+}
+function personasDe(g){
+  const have = g.necesitamos.personas.map(it => it.t.toLowerCase());
+  return [...speakers(g).values()].map(s => s.name).filter(n => !/^voz en off$/i.test(n) && !have.some(h => h.includes(n.toLowerCase())));
+}
+let ORG = null;
+async function organizar(todo){
+  const g = cur(); if (!g || ORG) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const list = (todo ? g.escenas : pendientes(g)).filter(e => e.borrador.trim());
+  if (!list.length) { toast(g.escenas.some(e => e.borrador.trim()) ? 'Ya está todo organizado' : 'Primero escribí algo en una escena'); return; }
+  snap();
+  const ctrl = new AbortController();
+  const my = ORG = {ctrl};
+  openBusy(list.length);
+  let res = null, viaIA = false, fallo = '';
+  const models = await getModels();
+  if (!models) fallo = 'No pude conectar con el organizador.';
+  if (models && ORG === my) {
+    const prompt = promptFor(g, list);
+    for (const model of models) {
+      const corte = new AbortController(), tm = setTimeout(() => corte.abort(), 45000);   // si se cuelga, pasa al siguiente
+      try {
+        const r = await model.generateContentStream(prompt, {signal: AbortSignal.any([ctrl.signal, corte.signal]), timeout: 45000});
+        let txt = '';
+        for await (const ch of r.stream) {
+          if (ORG !== my) return;
+          try { txt += ch.text(); } catch (er) { /* trozo sin texto */ }
+          busyProgress((txt.match(/"video"\s*:/g) || []).length);
+        }
+        clearTimeout(tm);
+        res = parseJSON(txt); viaIA = true; fallo = ''; break;
+      } catch (e) {
+        clearTimeout(tm);
+        if (ctrl.signal.aborted || ORG !== my) return;
+        const st = e && e.customErrorData && e.customErrorData.status;
+        fallo = st === 429 ? 'El organizador está con mucha demanda.' : 'El organizador no respondió bien.';
+      }
+    }
+  }
+  if (ORG !== my) return;
+  const local = organizeLocal(g, list);
+  const done = res ? applyOrg(g, list, res) : new Set();
+  const resto = list.filter(e => !done.has(e.id));
+  if (resto.length) applyOrg(g, resto, {escenas: local.escenas.filter(x => resto.some(e => e.id === x.clave)), planos: local.planos, necesitamos: {}});
+  personasDe(g).forEach(nm => g.necesitamos.personas.push({id: uid(), t: nm}));
+  pruneUnused(g); touch(g);
+  ORG = null; closeBusy();
+  S.view = 'guion'; S.verCliente = false; render(); scrollTo({top: 0});
+  const nt = list.reduce((a, e) => a + e.tomas.length, 0);
+  const msg = `${list.length === 1 ? 'Escena organizada' : `${list.length} escenas organizadas`}: ${nt} ${nt === 1 ? 'toma' : 'tomas'}.`;
+  toast(fallo ? `${fallo} Lo ordené en modo simple: revisalo.` : viaIA ? `${msg} Revisá y tocá cualquier toma para cambiarla.` : `${msg} Modo simple: revisalo.`, 'Deshacer', undo);
+}
+function openBusy(n){
+  const b = $('#busy');
+  b.innerHTML = `<div class="busy__in"><span class="busy__ico">${ico(UI.spark)}</span>
+    <h2>Organizando tu <i>guion</i></h2>
+    <p id="busy-p">Leyendo ${n === 1 ? 'la escena' : `las ${n} escenas`}…</p>
+    <div class="busy__bar"><i></i></div>
+    <button class="btn-g" data-act="org-cancel">Cancelar</button></div>`;
+  b.hidden = false;
+}
+function busyProgress(k){ const p = $('#busy-p'); if (p && k) p.textContent = `Ya armé ${k} ${k === 1 ? 'toma' : 'tomas'}…`; }
+function closeBusy(){ const b = $('#busy'); b.hidden = true; b.innerHTML = ''; }
+
+/* ================= Render: piezas ================= */
+function chip(g, t, o = {}){
+  const p = byId(g.planos, t.plano);
+  if (!p) return o.edit ? `<span class="chip chip--empty"><span class="chip__frame">${frameSVG('', g.formato)}</span><span class="chip__txt"><span>Sin plano</span></span></span>` : '<span class="chip chip--none"></span>';
+  const d = planoTxt(p);
+  const l2 = [d.sop, d.mov].filter(Boolean).join(' · ') || d.nota;
+  return `<span class="chip" style="--pc:${okColor(p.color)}">`
+    + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let">${LET.get(p.id) || ''}</b></span>`
+    + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span></span>`;
+}
+function selectHTML(bind, opts, val, label = x => x){
+  return `<select data-bind="${bind}">${opts.map(o => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(label(o))}</option>`).join('')}</select>`;
+}
+
+/* ---- Escribir: la hoja libre ---- */
+const ESTADO = {
+  nueva:  e => ['pend', 'Sin organizar'],
+  cambio: e => ['pend', 'Cambiaste el texto'],
+  ok:     e => ['ok', `Organizada · ${e.tomas.length} ${e.tomas.length === 1 ? 'toma' : 'tomas'}`],
+  vacia:  e => ['', ''],
+};
+function estadoHTML(e){
+  const [c, t] = ESTADO[escState(e)](e);
+  return t ? `<span class="estado ${c}">${esc(t)}</span>` : '';
+}
+function hojaHTML(g, e, i){
+  const ph = i === 0
+    ? 'Escribí como te salga: qué se ve, qué se dice, cómo va la cámara.\n\nEj.: Arranca con un detalle de la mano del cadete tocando el timbre, cámara fija.\nVO Sergio: ¿Cuántas puertas nos habrán abierto este año?\nFundido a negro.'
+    : 'Seguí escribiendo…';
+  return `<section class="hoja" id="esc-${e.id}" data-esc="${e.id}">
+    <header class="hoja__head">
+      <span class="hoja__n">${pad(i + 1)}</span>
+      <input class="in hoja__t" data-bind="e:${e.id}:titulo" value="${esc(e.titulo)}" placeholder="Escena ${i + 1}" autocomplete="off" aria-label="Nombre de la escena">
+      <span class="hoja__st" data-st="${e.id}">${estadoHTML(e)}</span>
+      <button class="tbtn" data-act="esc-menu" data-esc="${e.id}" aria-label="Opciones de la escena">${ico(UI.more)}</button>
+    </header>
+    <textarea class="borrador" data-bind="e:${e.id}:borrador" placeholder="${esc(ph)}" spellcheck="true" aria-label="Texto de la escena ${i + 1}">${esc(e.borrador)}</textarea>
+  </section>`;
+}
+function ayudaHTML(){
+  return `<details class="ayuda"><summary>¿Cómo escribo?</summary>
+    <p>Escribí libre, como en una hoja. Cuando termines, tocá <b>Organizar</b> y queda armado en tomas, con su plano y su cámara. Si querés, podés ayudarte con esto:</p>
+    <ul>
+      <li><code>Sergio: Hola</code><span>Lo que dice un personaje.</span></li>
+      <li><code>VO Sergio: …</code><span>Voz en off.</span></li>
+      <li><code>(sonriendo)</code><span>Cómo lo dice o qué hace.</span></li>
+      <li><code>[nota]</code><span>Nota para vos: el cliente no la ve.</span></li>
+      <li><code>*importante*</code><span>Resaltado.</span></li>
+      <li><code>Música: · SFX: · Texto:</code><span>Música, sonidos y textos en pantalla.</span></li>
+      <li><code>Plano A: …</code><span>Volver a un plano que ya usaste.</span></li>
+      <li><span class="ayuda__blank">Línea en blanco</span><span>Separa una toma de la otra.</span></li>
+    </ul></details>`;
+}
+function vEscribir(g){
+  return `<article class="doc doc--write">
+    <header class="cab">
+      <input class="in cab__cli" data-bind="g.cliente" value="${esc(g.cliente)}" placeholder="Cliente" autocomplete="off" aria-label="Cliente">
+      <textarea class="in cab__tit" rows="1" data-bind="g.titulo" placeholder="Título del video" aria-label="Título del video">${esc(g.titulo)}</textarea>
+      <div class="datos">
+        <label class="dato"><span>Tipo</span>${selectHTML('g.tipo', TIPOS, g.tipo)}</label>
+        <label class="dato"><span>Formato</span>${selectHTML('g.formato', FORMATOS, g.formato, f => `${f} · ${FMT_WORD[f]}`)}</label>
+        <label class="dato"><span>Duración</span><input data-bind="g.duracion" value="${esc(g.duracion)}" inputmode="decimal" placeholder="—" aria-label="Duración buscada en segundos"><em>seg</em></label>
+        <label class="dato"><span>Rodaje</span><input type="date" data-bind="g.fecha" value="${esc(g.fecha)}" aria-label="Día de rodaje"></label>
+      </div>
+      <label class="idea"><span>La idea</span><textarea class="in" rows="1" data-bind="g.idea" placeholder="¿De qué va? Contalo en una o dos frases.">${esc(g.idea)}</textarea></label>
+    </header>
+    <section class="hojas">${g.escenas.map((e, i) => hojaHTML(g, e, i)).join('')}
+      <button class="add-escena" data-act="add-escena">${ico(UI.plus)} Agregar escena</button>
+    </section>
+    ${ayudaHTML()}
+  </article>
+  <div class="orgbar" id="orgbar">${orgbarHTML(g)}</div>`;
+}
+function orgbarHTML(g){
+  const p = pendientes(g).length, total = g.escenas.filter(e => e.borrador.trim()).length;
+  if (p) return `<div class="orgbar__in"><span class="orgbar__txt">${p === 1 ? '1 escena para organizar' : `${p} escenas para organizar`}</span>
+    <button class="btn-y btn-org" data-act="organizar">${ico(UI.spark)} Organizar</button></div>`;
+  if (total) return `<div class="orgbar__in ok"><span class="orgbar__txt">Todo organizado</span>
+    <button class="btn-g" data-act="view" data-v="guion">Ver el guion</button></div>`;
+  return `<div class="orgbar__in"><span class="orgbar__txt">Escribí y después tocá Organizar</span>
+    <button class="btn-y btn-org" data-act="organizar" disabled>${ico(UI.spark)} Organizar</button></div>`;
+}
+function refreshEstado(e){
+  const st = $(`[data-st="${e.id}"]`); if (st) st.innerHTML = estadoHTML(e);
+  const ob = $('#orgbar'); if (ob) ob.innerHTML = orgbarHTML(cur());
+}
+
+/* ---- Guion organizado (y lo que ve el cliente) ---- */
+function timelineHTML(g){
+  const segs = g.escenas.map((e, i) => ({e, i, s: escSecs(e)}));
+  const tot = segs.reduce((a, x) => a + x.s, 0);
+  const target = num(g.duracion);
+  const span = Math.max(tot, target, 1);
+  const pct = v => (v / span * 100).toFixed(3) + '%';
+  let st = '';
+  if (target && tot) {
+    const diff = tot - target;
+    st = Math.abs(diff) <= Math.max(2, target * .08) ? '<span class="tl__st ok">Justo en el objetivo</span>'
+      : diff > 0 ? `<span class="tl__st over">Te pasás ≈ ${fmtS(diff)}</span>` : `<span class="tl__st under">Sobran ≈ ${fmtS(-diff)}</span>`;
+  }
+  return `<div class="tl">
+    <div class="tl__head"><span class="tl__k">Dura</span><b>≈ ${fmtS(tot)}</b>${target ? `<span class="tl__obj">Buscamos ${fmtS(target)}</span>` : ''}${st}</div>
+    <div class="tl__bar">
+      <div class="tl__fill" style="width:${pct(tot)}">${segs.map(x => `<button class="tl__seg" data-act="goto" data-id="${x.e.id}" style="flex:${Math.max(x.s, .01).toFixed(2)} 1 0" title="Escena ${x.i + 1}${x.e.titulo ? ': ' + esc(x.e.titulo) : ''} · ≈ ${fmtS(x.s)}">${x.i + 1}</button>`).join('')}</div>
+      ${target && tot > target ? `<div class="tl__over" style="left:${pct(target)};width:${pct(tot - target)}"></div>` : ''}
+      ${target ? `<div class="tl__target" style="left:${pct(target)}"></div>` : ''}
+    </div>
+  </div>`;
+}
+function coverRead(g, o){
+  const est = totSecs(g), target = num(g.duracion);
+  const meta = [
+    ['Pieza', esc(g.tipo)],
+    ['Formato', `${esc(g.formato)} <small>${FMT_WORD[g.formato] || ''}</small>`],
+    ['Duración', target ? `${fmtS(target)}` : `≈ ${fmtS(est)}`],
+    g.fecha ? ['Rodaje', esc(fmtDia(g.fecha))] : null,
+    ['Versión', `${esc(g.version || 1)} <small>· ${fmtDate(g.editado)}</small>`],
+  ].filter(Boolean);
+  return `<header class="cover">
+    <div class="cover__eyebrow"><span class="g">Gui<i>on</i></span>${g.cliente ? `<span class="c">${esc(g.cliente)}</span>` : ''}</div>
+    <h1 class="cover__title">${titleMix(g.titulo)}</h1>
+    <dl class="cover__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${fmtPara(g.idea, o) ? `<div class="cover__idea"><span class="lbl">La idea</span>${fmtPara(g.idea, o)}</div>` : ''}
+    <div class="cover__by"><span>Dirección y edición: <b>${NOMBRE}</b></span><span>chrismihura.com</span></div>
+  </header>`;
+}
+function necRead(g, o){
+  const cols = NEC.map(n => ({n, items: g.necesitamos[n.id].map(it => inl(it.t, o.int)).filter(Boolean)})).filter(c => c.items.length);
+  if (!cols.length && !o.edit) return '';
+  return `<section class="nec">
+    <div class="sec__h"><h2 class="h2">Lo que <i>necesitamos</i></h2>${o.edit ? `<button class="btn-g btn-sm" data-act="nec-edit">${ico(UI.edit)} Editar</button>` : ''}</div>
+    ${cols.length ? `<div class="nec__grid">${cols.map(c => `<div class="nec__col"><span class="lbl">${c.n.n}</span><ul>${c.items.map(h => `<li>${h}</li>`).join('')}</ul></div>`).join('')}</div>`
+      : '<p class="empty">Todavía no anotaste qué hace falta para grabar. Al organizar se completa solo, o tocá Editar.</p>'}
+  </section>`;
+}
+function transRO(t){
+  if (!t || t.trans === 'corte') return '<div class="trans"></div>';
+  return `<div class="trans set"><span>${esc((TRm[t.trans] || TRm.corte).n)}</span></div>`;
+}
+function escenaRead(g, e, i, o){
+  const w = lugarOf(e);
+  const tag = o.edit ? 'button' : 'div';
+  return `<section class="esc" id="esc-${e.id}">
+    <header class="esc__head">
+      <div class="esc__num"><span class="lbl">Escena</span><b>${pad(i + 1)}</b></div>
+      <div class="esc__titles"><h3 class="esc__t">${esc(e.titulo) || `Escena ${i + 1}`}</h3>${w ? `<div class="esc__w">${esc(w)}</div>` : ''}</div>
+      <div class="esc__side"><span class="esc__dur">≈ ${fmtS(escSecs(e))}</span>${o.edit ? `<button class="tbtn" data-act="esc-edit" data-esc="${e.id}" aria-label="Editar la escena">${ico(UI.edit)}</button>` : ''}</div>
+    </header>
+    ${e.tomas.length ? `<div class="tomas">
+      <div class="tomas__head"><span class="lbl">Plano</span><span class="lbl">Lo que se ve</span><span class="lbl">Lo que se escucha</span></div>
+      ${e.tomas.map((t, j) => `<${tag} class="toma"${o.edit ? ` data-act="toma-edit" data-esc="${e.id}" data-toma="${t.id}"` : ''}>${chip(g, t, o)}
+        <div class="cell v"><span class="cell__k">Se ve</span>${fmtVideo(t.video, o) || '<span class="dash">—</span>'}</div>
+        <div class="cell a"><span class="cell__k">Se escucha</span>${fmtAudio(t.audio, o) || '<span class="dash">—</span>'}</div></${tag}>${j < e.tomas.length - 1 ? transRO(t) : ''}`).join('')}
+    </div>` : `<p class="empty">${o.edit ? 'Esta escena todavía no tiene tomas. Escribila en <b>Escribir</b> y tocá <b>Organizar</b>.' : '—'}</p>`}
+    ${o.edit ? `<button class="add-toma" data-act="add-toma" data-esc="${e.id}">${ico(UI.plus)} Toma</button>` : ''}
+    ${i < g.escenas.length - 1 && e.tomas.length && e.tomas[e.tomas.length - 1].trans !== 'corte' ? transRO(e.tomas[e.tomas.length - 1]) : ''}
+  </section>`;
+}
+function firmaHTML(){
+  return `<footer class="firma">${WM}<span>Edición y dirección audiovisual · chrismihura.com · @chrismihura</span></footer>`;
+}
+function readHTML(g, o){
+  return `${coverRead(g, o)}${necRead(g, o)}
+    <section class="escenas">${g.escenas.map((e, i) => escenaRead(g, e, i, o)).join('')}</section>
+    ${firmaHTML()}`;
+}
+function vGuion(g){
+  if (S.visor) return `<article class="doc doc--read">${readHTML(g, {int: S.visor.aud === 'e'})}</article>`;
+  const vacio = !nTomas(g);
+  const cli = S.verCliente;
+  const bar = `<div class="note-bar">
+      <p>${vacio ? '<b>Todavía no hay tomas.</b> Escribí en <b>Escribir</b> y tocá <b>Organizar</b>.'
+        : cli ? '<b>Así lo ve tu cliente.</b> Tus notas [entre corchetes] no aparecen.'
+        : '<b>Así quedó tu guion.</b> Tocá cualquier toma para cambiarla.'}</p>
+      <label class="switch"><input type="checkbox" data-act-change="ver-cliente" ${cli ? 'checked' : ''}><span></span>Ver como el cliente</label>
+    </div>`;
+  return `<article class="doc doc--read">${bar}${vacio ? '' : timelineHTML(g)}${readHTML(g, {int: !cli, edit: !cli})}</article>`;
+}
+
+/* ---- Plan de rodaje ---- */
+function rodGroups(g){
+  const order = [], map = new Map();
+  g.escenas.forEach((e, ei) => e.tomas.forEach((t, ti) => {
+    const p = byId(g.planos, t.plano), key = p ? p.id : '__none';
+    if (!map.has(key)) { const own = p && p.lugar && p.lugar.trim(); const x = {p, lugar: own || e.lugar.trim(), own, e0: e, apar: new Map()}; map.set(key, x); order.push(x); }
+    const x = map.get(key);
+    if (!x.apar.has(e.id)) x.apar.set(e.id, {e, ei, tis: []});
+    x.apar.get(e.id).tis.push(ti);
+  }));
+  const groups = [], gm = new Map();
+  order.filter(x => x.p && !NO_SE_GRABA.includes(x.p.enc)).forEach(x => {
+    const k = (x.lugar || 'Lugar sin definir').toLowerCase();
+    if (!gm.has(k)) {
+      const sub = x.own ? '' : [IE[x.e0.ie], DN[x.e0.dn] && (IE[x.e0.ie] ? DN[x.e0.dn].toLowerCase() : DN[x.e0.dn])].filter(Boolean).join(', ');
+      const gr = {lugar: x.lugar || 'Lugar sin definir', sub, items: []}; gm.set(k, gr); groups.push(gr);
+    }
+    gm.get(k).items.push(x);
+  });
+  const edit = order.filter(x => x.p && NO_SE_GRABA.includes(x.p.enc));
+  if (edit.length) groups.push({lugar: 'No se graba', sub: 'Archivo y gráficas: se resuelven en edición.', items: edit, edit: true});
+  const none = order.find(x => !x.p);
+  if (none) groups.push({lugar: 'Tomas sin plano', sub: 'Todavía no tienen plano elegido.', items: [none], none: true});
+  return groups;
+}
+function rodPart(g, x, pt){
+  const e = pt.e;
+  const enEsc = new Set(e.tomas.map(t => t.plano).filter(Boolean));
+  const talks = t => String(t.audio || '').split('\n').some(l => { const k = parseLine(l).k; return k === 'dlg' || k === 'q'; });
+  const hasDlg = pt.tis.some(ti => talks(e.tomas[ti]));
+  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}</div>`;
+  if (x.p && hasDlg && enEsc.size > 1) {
+    return `<div class="rp__esc">${head}<p class="rp__tip">Grabá la conversación <b>completa</b> en este plano, de principio a fin. En edición se usan las partes marcadas.</p>
+      <div class="rp__script">${e.tomas.map(t => {
+        const use = t.plano === x.p.id;
+        const a = fmtAudio(t.audio, {int: true});
+        const v = use && t.video ? `<div class="rp__v">${fmtVideo(t.video, {int: true})}</div>` : '';
+        return a || v ? `<div class="rp__line ${use ? 'use' : 'skip'}">${a}${v}</div>` : '';
+      }).join('')}</div></div>`;
+  }
+  return `<div class="rp__esc">${head}${pt.tis.map(ti => {
+    const t = e.tomas[ti];
+    const v = fmtVideo(t.video, {int: true}), a = fmtAudio(t.audio, {int: true});
+    return `<div class="rp__toma">${v ? `<div class="rp__v">${v}</div>` : ''}${a ? `<div class="rp__a">${a}</div>` : ''}${!v && !a ? '<div class="rp__v dash">Sin descripción todavía.</div>' : ''}</div>`;
+  }).join('')}</div>`;
+}
+function rodCard(g, x, ck, grp){
+  const p = x.p, L = p ? LET.get(p.id) : '';
+  const d = p ? planoTxt(p) : null;
+  const on = p && ck['p:' + p.id];
+  const parts = [...x.apar.values()];
+  const what = p ? [d.sop, d.mov, d.ang].filter(Boolean).join(' · ') || d.nota : '';
+  return `<article class="rp ${on ? 'done' : ''}${grp.edit ? ' rp--edit' : ''}" style="--pc:${p ? okColor(p.color) : 'var(--ink3)'}">
+    <header class="rp__head">
+      <span class="rp__frame">${frameSVG(p ? p.enc : '', g.formato)}${p ? `<b>${L}</b>` : ''}</span>
+      <div class="rp__what"><b>${p ? `Plano ${L} · ${esc(d.enc)}` : 'Sin plano elegido'}</b>${what ? `<span>${esc(what)}</span>` : ''}${p && p.det ? `<em>${inl(p.det, true)}</em>` : ''}
+        <small>${parts.length === 1 ? 'Escena' : 'Escenas'} ${parts.map(pt => pt.ei + 1).join(', ')}</small></div>
+    </header>
+    ${parts.map(pt => rodPart(g, x, pt)).join('')}
+    ${p ? `<label class="rp__check"><input class="cbx" type="checkbox" data-rod="p:${p.id}" ${on ? 'checked' : ''}><span>${on ? (grp.edit ? 'Listo' : 'Grabado') : (grp.edit ? 'Marcar como listo' : 'Marcar como grabado')}</span></label>` : ''}
+  </article>`;
+}
+function rodajeHTML(g){
+  const ck = checks(g.id);
+  const groups = rodGroups(g);
+  const all = groups.filter(gr => !gr.none).flatMap(gr => gr.items);
+  const done = all.filter(x => ck['p:' + x.p.id]).length;
+  const nec = NEC.flatMap(n => g.necesitamos[n.id].filter(it => it.t.trim()).map(it => ({n, it})));
+  return `<div class="rod">
+    <header class="rod__head"><span class="lbl">Plan de rodaje${g.fecha ? ' · ' + esc(fmtDia(g.fecha)) : ''}</span><h2 class="h2">${titleMix(g.titulo)}</h2>
+      ${all.length ? `<div class="rod__prog"><div class="rod__bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><span>${done} de ${all.length} planos</span></div>` : ''}
+      <p class="rod__intro">Ordenado por lugar y por plano. Grabás todo lo de un plano antes de mover la cámara. Las letras son las mismas del guion.</p>
+    </header>
+    ${nec.length ? `<section class="rod__nec"><h3 class="rod__h3">Antes de arrancar</h3><ul class="chk">${nec.map(({n, it}) => `<li><label><input class="cbx" type="checkbox" data-rod="n:${it.id}" ${ck['n:' + it.id] ? 'checked' : ''}><span><small>${n.n}</small>${inl(it.t, true)}</span></label></li>`).join('')}</ul></section>` : ''}
+    ${groups.length ? groups.map(gr => `<section><div class="rod__lugar"><span class="lbl">${gr.edit || gr.none ? 'Aparte' : 'Lugar'}</span><h3>${esc(gr.lugar)}</h3>${gr.sub ? `<p>${esc(gr.sub)}</p>` : ''}</div>${gr.items.map(x => rodCard(g, x, ck, gr)).join('')}</section>`).join('')
+      : '<p class="empty">Todavía no hay tomas. Cuando organices el guion, el plan de rodaje se arma solo.</p>'}
+  </div>`;
+}
+function vRodaje(g){ return `<article class="doc doc--narrow">${rodajeHTML(g)}</article>`; }
+
+/* ---- Libretos ---- */
+function dialogs(g){
+  const out = [];
+  g.escenas.forEach((e, ei) => e.tomas.forEach(t => String(t.audio || '').split('\n').map(parseLine).forEach(l => {
+    if ((l.k === 'dlg' || l.k === 'vo' || l.k === 'q') && l.body.trim()) out.push({e, ei, k: l.k, who: l.k === 'q' ? 'Pregunta' : (l.who || 'Voz en off'), body: l.body});
+  })));
+  return out;
+}
+function libLine(x, o){
+  return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${inl(unq(x.body), o.int)}</span></div>`;
+}
+function libretosHTML(g, o = {}){
+  const ls = dialogs(g);
+  const head = `<header class="lib__head"><span class="lbl">Libretos</span><h2 class="h2">${titleMix(g.titulo)}</h2></header>`;
+  if (!ls.length) return `<div class="lib">${head}<p class="empty">Todavía no hay diálogos. Cuando el guion tenga líneas como <code>Sergio: Hola</code>, aparecen acá separadas por personaje.</p></div>`;
+  const whos = []; const seen = new Set();
+  ls.forEach(x => { const k = x.who.toLowerCase(); if (!seen.has(k)) { seen.add(k); whos.push({k, name: x.who, q: x.k === 'q'}); } });
+  const sel = o.all ? 'todos' : (whos.some(w => w.k === S.lib) ? S.lib : 'todos');
+  const pills = o.all ? '' : `<div class="lib__pills"><button class="lib__pill ${sel === 'todos' ? 'on' : ''}" data-act="lib" data-who="todos">Todo el diálogo</button>${whos.map(w => `<button class="lib__pill ${sel === w.k ? 'on' : ''}" data-act="lib" data-who="${esc(w.k)}" style="--c:${w.q ? 'transparent' : spkC(w.name)}"><i></i>${esc(w.name)}</button>`).join('')}</div>`;
+  let body = '';
+  if (sel === 'todos') {
+    let last = null;
+    ls.forEach(x => {
+      if (x.e !== last) { body += `<div class="lib__esc"><span class="lbl">Escena ${x.ei + 1}</span>${x.e.titulo ? `<span class="t">${esc(x.e.titulo)}</span>` : ''}</div>`; last = x.e; }
+      body += libLine(x, o);
+    });
+  } else {
+    ls.forEach((x, i) => {
+      if (x.who.toLowerCase() !== sel) return;
+      let cue = null;
+      for (let j = i - 1; j >= 0; j--) if (ls[j].who.toLowerCase() !== sel) { cue = ls[j]; break; }
+      body += `<div class="lib__item">${cue ? `<div class="lib__cue"><span>Pie</span><span>${esc(cue.who)}: ${inl(unq(cue.body), o.int)}</span></div>` : ''}${libLine(x, o)}</div>`;
+    });
+  }
+  return `<div class="lib">${head}${pills}${body}</div>`;
+}
+function vLibretos(g){ return `<article class="doc doc--narrow">${libretosHTML(g, {int: !S.visor || S.visor.aud === 'e'})}</article>`; }
+
+/* ---- Marco general ---- */
+const VIEWS = [['escribir', 'Escribir'], ['guion', 'Guion'], ['rodaje', 'Rodaje'], ['libretos', 'Libretos']];
+function listHTML(){
+  const q = (S.q || '').toLowerCase().trim();
+  const list = [...S.guiones].sort((a, b) => b.editado - a.editado).filter(g => !q || `${g.cliente} ${g.titulo} ${g.tipo}`.toLowerCase().includes(q));
+  if (!S.guiones.length) return '<p class="side__empty">Todavía no tenés guiones.</p>';
+  if (!list.length) return `<p class="side__empty">Nada con “${esc(S.q)}”.</p>`;
+  return list.map(g => `<button class="gi ${g.id === S.cur ? 'on' : ''}" data-act="open" data-id="${g.id}"><span class="gi__cli">${esc(g.cliente || 'Sin cliente')}</span><span class="gi__tit">${esc(g.titulo || 'Sin título')}</span><span class="gi__meta">${esc(g.tipo)} · ${ago(g.editado)}</span></button>`).join('');
+}
+function sideHTML(){
+  return `<div class="side__brand">${WM}<span class="side__app">Guiones</span></div>
+    <button class="btn-y side__new" data-act="new">${ico(UI.plus)} Nuevo guion</button>
+    <input class="side__search" data-search placeholder="Buscar por cliente o título" value="${esc(S.q)}" autocomplete="off" aria-label="Buscar guiones">
+    <nav class="side__list" id="side-list">${listHTML()}</nav>`;
+}
+function topHTML(g){
+  return `<button class="ico top__back" data-act="lista" aria-label="Mis guiones">${ico(UI.back)}</button>
+    <div class="top__crumb"><span>${esc(g.cliente || 'Sin cliente')}</span><b>${esc(g.titulo || 'Sin título')}</b></div>
+    <nav class="seg">${VIEWS.map(([v, n]) => `<button class="${S.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${n}</button>`).join('')}</nav>
+    <div class="top__right"><span class="save" id="save">Guardado</span>
+      <button class="ico" data-act="more" aria-label="Más opciones">${ico(UI.more)}</button>
+      <button class="btn-y top__share" data-act="share" aria-label="Compartir">${ico(UI.share)}<span>Compartir</span></button></div>`;
+}
+function tabbarHTML(views){
+  return `<nav class="tabbar">${views.map(([v, n]) => `<button class="${S.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${ico(UI[v])}<span>${n}</span></button>`).join('')}</nav>`;
+}
+function mainHTML(g){
+  if (S.view === 'guion') return vGuion(g);
+  if (S.view === 'rodaje') return vRodaje(g);
+  if (S.view === 'libretos') return vLibretos(g);
+  return vEscribir(g);
+}
+function visorHTML(g){
+  const aud = S.visor.aud;
+  const views = aud === 'e' ? [['guion', 'Guion'], ['rodaje', 'Rodaje'], ['libretos', 'Libretos']] : [];
+  return `<header class="vbar">${WM}
+      ${views.length ? `<nav class="seg">${views.map(([v, n]) => `<button class="${S.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${n}</button>`).join('')}</nav>` : ''}
+      <div class="vbar__r"><button class="btn-y" data-act="pdf" data-aud="${aud}">Descargar PDF</button></div></header>
+    <main id="main">${mainHTML(g)}</main>
+    <footer class="vfoot">${WM}<span>Edición y dirección audiovisual</span><a href="https://chrismihura.com" target="_blank" rel="noopener">chrismihura.com</a></footer>
+    ${views.length ? tabbarHTML(views) : ''}`;
+}
+function welcomeHTML(){
+  return `<div class="welcome">${WM}<span class="side__app">Guiones</span>
+    <h1>Tu primer <i>guion</i></h1>
+    <p>Escribí libre, tocá Organizar y queda armado en tomas, con su plano y su cámara. Después lo compartís con el cliente o con tu equipo.</p>
+    <div class="welcome__row"><button class="btn-y" data-act="new">${ico(UI.plus)} Nuevo guion</button><button class="btn-g" data-act="import">Importar una copia</button></div></div>`;
+}
+function loadingHTML(){
+  return `<div class="welcome">${WM}<span class="side__app">Guiones</span><p class="loading">${esc(S.loadNote || (S.auth === 'dentro' ? 'Abriendo tus guiones…' : 'Cargando…'))}</p></div>`;
+}
+function landingHTML(){
+  return `<div class="welcome">${WM}<span class="side__app">Guiones</span>
+    <h1>Guiones de <i>rodaje</i></h1>
+    <p>Acá se abren los guiones que comparto con clientes y equipos. Si te pasaron un link, abrilo desde ahí.</p>
+    <div class="welcome__row"><a class="btn-g" href="https://chrismihura.com">Ir a chrismihura.com</a></div>
+    <button class="welcome__login" data-act="login">Entrar con Google</button></div>`;
+}
+function messageHTML(t){
+  return `<div class="welcome">${WM}<span class="side__app">Guiones</span><p class="loading">${esc(t)}</p></div>`;
+}
+
+function render(){
+  document.body.classList.toggle('paper', S.theme === 'papel');
+  const app = $('#app');
+  if (S.visor) {
+    const g = cur(); prep(g); setFmt(g);
+    document.body.classList.add('visor', 'has-tabs');
+    document.body.classList.toggle('has-tabs', S.visor.aud === 'e');
+    app.innerHTML = visorHTML(g); afterRender(); return;
+  }
+  if (S.auth === 'fuera') { document.body.classList.remove('has-tabs', 'show-list'); app.innerHTML = landingHTML(); return; }
+  if (!S.ready) { app.innerHTML = loadingHTML(); return; }
+  const g = cur();
+  if (!g) { document.body.classList.remove('has-tabs'); app.innerHTML = welcomeHTML(); return; }
+  prep(g); setFmt(g);
+  document.body.classList.add('has-tabs');
+  document.body.classList.toggle('show-list', S.screen === 'lista');
+  document.body.dataset.view = S.view;
+  app.innerHTML = `<div class="shell"><aside class="side" id="side">${sideHTML()}</aside>
+    <div class="main"><header class="top" id="top">${topHTML(g)}</header><main id="main">${mainHTML(g)}</main>${tabbarHTML(VIEWS)}</div></div>`;
+  afterRender();
+}
+function setFmt(g){ document.body.classList.remove('fmt-h', 'fmt-s', 'fmt-v'); document.body.classList.add(fmtClass(g.formato)); }
+function renderMain(){
+  const g = cur(); if (!g || !$('#main')) return render();
+  prep(g); setFmt(g);
+  document.body.dataset.view = S.view;
+  $('#main').innerHTML = mainHTML(g);
+  $$('.tabbar button, .seg button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  afterRender();
+}
+function renderTop(){ const t = $('#top'); const g = cur(); if (t && g) t.innerHTML = topHTML(g); }
+function renderSideList(){ const l = $('#side-list'); if (l) l.innerHTML = listHTML(); }
+function afterRender(){ $$('textarea').forEach(autosize); }
+function autosize(ta){
+  if (!ta || CSS.supports('field-sizing', 'content')) return;
+  ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px';
+}
+
+function setBind(path, val){
+  const g = cur(); if (!g) return;
+  if (path.startsWith('g.')) {
+    const f = path.slice(2); g[f] = val;
+    if (f === 'titulo' || f === 'cliente') {
+      const c = $('.top__crumb'); if (c) { $('span', c).textContent = g.cliente || 'Sin cliente'; $('b', c).textContent = g.titulo || 'Sin título'; }
+      renderSideList();
+    }
+    if (f === 'formato') { touch(g); renderMain(); return; }
+    if (f === 'tipo') renderSideList();
+  } else {
+    const [k, a, b, c] = path.split(':');
+    if (k === 'e') { const e = byId(g.escenas, a); if (e) { e[b] = val; if (b === 'borrador') refreshEstado(e); } }
+    else if (k === 't') { const e = byId(g.escenas, a), t = e && byId(e.tomas, b); if (t) t[c] = val; if (c === 'audio' && SHEET) refreshDurHint(t); }
+    else if (k === 'p') { const p = byId(g.planos, a); if (p) p[b] = val; }
+    else if (k === 'n') { const it = byId(g.necesitamos[a], b); if (it) it.t = val; }
+  }
+  touch(g);
+}
+
+/* ================= Operaciones ================= */
+const findEsc = (g, id) => byId(g.escenas, id);
+function focusSoon(sel, block = 'center'){
+  requestAnimationFrame(() => { const el = $(sel); if (!el) return; el.focus({preventScroll: true}); el.scrollIntoView({block, behavior: 'smooth'}); });
+}
+function addEscena(afterId){
+  const g = cur(); snap();
+  const e = mkEscena();
+  const i = afterId ? g.escenas.findIndex(x => x.id === afterId) : -1;
+  if (i >= 0) g.escenas.splice(i + 1, 0, e); else g.escenas.push(e);
+  touch(g);
+  if (S.view !== 'escribir') { S.view = 'escribir'; }
+  renderMain();
+  focusSoon(`#esc-${e.id} .borrador`);
+}
+function moveIn(arr, id, dir){
+  const i = arr.findIndex(x => x.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= arr.length) return false;
+  [arr[i], arr[j]] = [arr[j], arr[i]]; return true;
+}
+function addItem(list, text){
+  const g = cur(); const t = cap(String(text || '').trim()); if (!t) return;
+  g.necesitamos[list].push({id: uid(), t}); touch(g);
+  refreshSheet();
+  focusSoon(`#modal [data-add="${list}"]`, 'nearest');
+}
+
+/* ================= Hojas (paneles), menú y avisos ================= */
+let SHEET = null;   // {type:'toma'|'esc'|'nec'|'share'|'new'|'menu'|'pdf', ...}
+function openSheet(html, info, cls = ''){
+  const m = $('#modal');
+  m.innerHTML = `<div class="sheet ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  m.hidden = false; SHEET = info || {type: 'otro'};
+  document.body.classList.add('sheet-open');
+  afterRender();
+}
+function closeSheet(){
+  const m = $('#modal'); if (m.hidden) return;
+  const was = SHEET; SHEET = null;
+  m.hidden = true; m.innerHTML = '';
+  document.body.classList.remove('sheet-open');
+  if (was && ['toma', 'esc', 'nec'].includes(was.type)) {
+    const g = cur();
+    if (g) { pruneUnused(g); if (was.sigs) syncDrafts(g, was.sigs); renderMain(); }
+  }
+}
+function refreshSheet(){
+  if (!SHEET) return;
+  const g = cur(), box = $('#modal .sheet'); if (!box) return;
+  const st = box.scrollTop;
+  prep(g);
+  if (SHEET.type === 'toma') box.innerHTML = tomaSheetHTML(g, SHEET.esc, SHEET.toma);
+  else if (SHEET.type === 'esc') box.innerHTML = escSheetHTML(g, SHEET.esc);
+  else if (SHEET.type === 'nec') box.innerHTML = necSheetHTML(g);
+  box.scrollTop = st; afterRender();
+}
+const sheetHead = (k, t) => `<div class="sh__head"><div><span class="lbl">${k}</span><h2>${t}</h2></div><button class="ico" data-act="close" aria-label="Cerrar">${ico(UI.close)}</button></div>`;
+function planoPicker(g, t){
+  const p = byId(g.planos, t.plano);
+  const sorted = [...g.planos].sort((a, b) => (LET.get(a.id) || '').localeCompare(LET.get(b.id) || '', 'es', {numeric: true}));
+  const uses = p ? g.escenas.reduce((a, x) => a + x.tomas.filter(y => y.plano === p.id).length, 0) : 0;
+  const L = p ? LET.get(p.id) : '';
+  const graba = p && !NO_SE_GRABA.includes(p.enc);
+  const opt = (k, list, withIco) => `<div class="pk__opts">${list.map(x => `<button class="pk__opt ${p[k] === x.id ? 'on' : ''}" data-act="pk-set" data-k="${k}" data-v="${x.id}">${withIco && SOPI[x.id] ? ico(SOPI[x.id]) : ''}${esc(x.n)}</button>`).join('')}</div>`;
+  return `<div class="pk">
+    <span class="lbl">Plano</span>
+    <div class="pk__planos">${sorted.map(x => { const d = planoTxt(x); return `<button class="pk__p ${p && p.id === x.id ? 'on' : ''}" data-act="pk-use" data-plano="${x.id}" style="--pc:${okColor(x.color)}"><b>${LET.get(x.id)}</b><span>${esc(d.enc)}${x.det ? `<small>${esc(x.det)}</small>` : ''}</span></button>`; }).join('')}
+      <button class="pk__new" data-act="pk-new">${ico(UI.plus)} Plano nuevo</button></div>
+    <p class="pk__hint">Si es la misma posición de cámara que otra toma (por ejemplo, la misma charla en amplio), elegí esa letra: el plan de rodaje lo junta.</p>
+    ${p ? `<div class="pk__edit" style="--pc:${okColor(p.color)}">
+      <div class="pk__title"><b>${L}</b>Plano ${L}${uses > 1 ? `<small>Se usa en ${uses} tomas: si lo cambiás, cambia en todas.</small>` : ''}</div>
+      <div class="pk__row"><span class="lbl">Encuadre</span><div class="pk__enc">${ENC.map(x => `<button class="pk__opt pk__opt--enc ${p.enc === x.id ? 'on' : ''}" data-act="pk-set" data-k="enc" data-v="${x.id}">${frameSVG(x.id, g.formato)}<span>${esc(x.n)}</span></button>`).join('')}</div></div>
+      ${graba ? `<div class="pk__row"><span class="lbl">Cámara</span>${opt('sop', SOP, true)}</div>
+      <div class="pk__row"><span class="lbl">Movimiento</span>${opt('mov', MOV)}</div>
+      <div class="pk__row"><span class="lbl">Ángulo</span>${opt('ang', ANG)}</div>` : p.enc ? `<p class="pk__note">${p.enc === 'arch' ? 'Material que ya existe: no hace falta grabarlo.' : 'Se arma en edición (textos, logo, pantalla): no hace falta grabarlo.'}</p>` : ''}
+      <label class="fld"><span class="lbl">Qué encuadra</span><input class="in2" data-bind="p:${p.id}:det" value="${esc(p.det)}" placeholder="Ej.: Sergio a cámara en el depósito" autocomplete="off"></label>
+      ${graba ? `<label class="fld"><span class="lbl">Dónde se graba</span><input class="in2" data-bind="p:${p.id}:lugar" value="${esc(p.lugar)}" placeholder="Igual que la escena" autocomplete="off"></label>` : ''}
+      <button class="lnk" data-act="pk-none">Quitar el plano de esta toma</button>
+    </div>` : ''}
+  </div>`;
+}
+function refreshDurHint(t){ const i = $('#modal [data-dur]'); if (i) i.placeholder = Math.round(autoSecs(t)); }
+function tomaSheetHTML(g, escId, tomaId){
+  const e = findEsc(g, escId), t = e && byId(e.tomas, tomaId); if (!t) return '';
+  const i = g.escenas.indexOf(e), j = e.tomas.indexOf(t);
+  return `${sheetHead(`Escena ${i + 1}${e.titulo ? ': ' + esc(e.titulo) : ''}`, `Toma ${j + 1}`)}
+    <label class="fld"><span class="lbl">Lo que se ve</span><textarea class="in2" data-bind="t:${e.id}:${t.id}:video" placeholder="Qué se ve en esta toma.">${esc(t.video)}</textarea></label>
+    <label class="fld"><span class="lbl">Lo que se escucha</span><textarea class="in2 serif" data-bind="t:${e.id}:${t.id}:audio" placeholder="Ej.: Sergio: Hola. Una línea por cosa.">${esc(t.audio)}</textarea></label>
+    ${planoPicker(g, t)}
+    <div class="fld-row">
+      <label class="fld"><span class="lbl">Duración</span><span class="dur"><input data-dur data-bind="t:${e.id}:${t.id}:dur" value="${esc(t.dur)}" placeholder="${Math.round(autoSecs(t))}" inputmode="decimal"> seg</span></label>
+      <label class="fld"><span class="lbl">Después de esta toma</span>${selectHTML(`t:${e.id}:${t.id}:trans`, TRANS.map(x => x.id), t.trans, v => TRm[v].n)}</label>
+    </div>
+    <div class="sh__foot">
+      <button class="lnk danger" data-act="toma-del">Borrar toma</button>
+      <span class="sh__mid"><button class="tbtn" data-act="toma-move" data-dir="-1" aria-label="Subir toma">↑</button><button class="tbtn" data-act="toma-move" data-dir="1" aria-label="Bajar toma">↓</button><button class="btn-g btn-sm" data-act="toma-add-after">${ico(UI.plus)} Toma debajo</button></span>
+      <button class="btn-y" data-act="close">Listo</button>
+    </div>`;
+}
+function escSheetHTML(g, escId){
+  const e = findEsc(g, escId); if (!e) return '';
+  const i = g.escenas.indexOf(e);
+  const tog = (k, v, n) => `<button class="pk__opt ${e[k] === v ? 'on' : ''}" data-act="esc-set" data-k="${k}" data-v="${v}">${n}</button>`;
+  return `${sheetHead('Escena ' + (i + 1), esc(e.titulo) || 'Sin nombre')}
+    <label class="fld"><span class="lbl">Nombre</span><input class="in2" data-bind="e:${e.id}:titulo" value="${esc(e.titulo)}" placeholder="Escena ${i + 1}" autocomplete="off"></label>
+    <label class="fld"><span class="lbl">Dónde pasa</span><input class="in2" data-bind="e:${e.id}:lugar" value="${esc(e.lugar)}" placeholder="Ej.: Depósito de Alpaso" autocomplete="off"></label>
+    <div class="fld"><span class="lbl">Interior o exterior</span><div class="pk__opts">${tog('ie', 'INT', 'Interior')}${tog('ie', 'EXT', 'Exterior')}</div></div>
+    <div class="fld"><span class="lbl">Día o noche</span><div class="pk__opts">${tog('dn', 'DÍA', 'De día')}${tog('dn', 'NOCHE', 'De noche')}</div></div>
+    <div class="sh__foot"><button class="lnk danger" data-act="esc-del" data-esc="${e.id}">Borrar escena</button><button class="btn-y" data-act="close">Listo</button></div>`;
+}
+function necSheetHTML(g){
+  return `${sheetHead('Para grabar', 'Lo que <i>necesitamos</i>')}
+    <div class="nec-e">${NEC.map(n => `<div class="nec-e__col"><span class="lbl">${n.n}</span>
+      <ul>${g.necesitamos[n.id].map(it => `<li><input class="in2" data-bind="n:${n.id}:${it.id}" value="${esc(it.t)}" autocomplete="off"><button class="tbtn" data-act="del-item" data-list="${n.id}" data-item="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`).join('')}</ul>
+      <input class="in2 nec-e__add" data-add="${n.id}" placeholder="+ ${esc(n.ph)}" autocomplete="off" enterkeyhint="done"></div>`).join('')}</div>
+    <div class="sh__foot"><span></span><button class="btn-y" data-act="close">Listo</button></div>`;
+}
+function escMenuHTML(g, e){
+  const i = g.escenas.indexOf(e);
+  return `${sheetHead('Escena ' + (i + 1), esc(e.titulo) || 'Opciones')}
+    <div class="menu">
+      ${i > 0 ? `<button data-act="esc-move" data-dir="-1" data-esc="${e.id}">Subir escena</button>` : ''}
+      ${i < g.escenas.length - 1 ? `<button data-act="esc-move" data-dir="1" data-esc="${e.id}">Bajar escena</button>` : ''}
+      <button data-act="esc-dup" data-esc="${e.id}">Duplicar escena</button>
+      <button data-act="esc-add-after" data-esc="${e.id}">Agregar escena debajo</button>
+      <button class="danger" data-act="esc-del" data-esc="${e.id}">Borrar escena</button>
+    </div>`;
+}
+function moreMenuHTML(g){
+  return `${sheetHead('Opciones', esc(g.titulo || 'Sin título'))}
+    <div class="menu">
+      <button data-act="pdf" data-aud="c">Descargar PDF<span>La versión para el cliente.</span></button>
+      <button data-act="pdf" data-aud="e">PDF para el equipo<span>Con notas internas, rodaje y libretos.</span></button>
+      <hr>
+      <button data-act="bump">Nueva versión<span>Pasa de la ${esc(g.version || 1)} a la ${(parseInt(g.version, 10) || 1) + 1}.</span></button>
+      <button data-act="dup-guion">Duplicar guion<span>Para usarlo de base.</span></button>
+      <button data-act="theme">${S.theme === 'papel' ? 'Modo oscuro' : 'Modo claro'}<span>${S.theme === 'papel' ? 'Fondo negro, como tu página.' : 'Fondo color papel.'}</span></button>
+      <hr>
+      <button data-act="backup">Copia de seguridad<span>Descarga un archivo con todos tus guiones.</span></button>
+      <button data-act="import">Importar una copia<span>Suma los guiones de un archivo de copia.</span></button>
+      ${S.user ? `<button data-act="logout">Cerrar sesión<span>${esc(S.user.email || 'Tu cuenta de Google')}</span></button>` : ''}
+      <hr>
+      <button class="danger" data-act="del-guion">Borrar guion</button>
+    </div>`;
+}
+function newHTML(){
+  return `${sheetHead('Nuevo guion', '¿Qué vamos a <i>contar</i>?')}
+    <p class="sh__sub">Elegí una base. Todo se puede cambiar después.</p>
+    <div class="tpl-grid">${Object.entries(TPL).map(([k, t]) => `<button class="tpl ${k === 'blanco' ? 'tpl--main' : ''}" data-act="tpl" data-t="${k}"><span class="tpl__ico">${frameSVG(t.ico, '9:16')}</span><b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>`;
+}
+function shareHTML(g){
+  const card = (aud, k, h, p) => {
+    const id = g.links[aud];
+    return `<div class="share-card"><span class="lbl">${k}</span><h3>${h}</h3><p>${p}</p>
+      ${id ? `<div class="share-url">${esc(linkURL(id).replace(/^https?:\/\//, ''))}</div>` : ''}
+      <div class="row"><button class="btn-y" data-act="copy-link" data-aud="${aud}">Copiar link</button>
+        <button class="btn-g" data-act="open-link" data-aud="${aud}">Abrir</button>
+        <button class="btn-g" data-act="pdf" data-aud="${aud}">PDF</button></div>
+      ${id ? `<button class="share-off" data-act="unlink" data-aud="${aud}">Desactivar este link</button>` : ''}</div>`;
+  };
+  return `${sheetHead('Compartir', 'Mandalo <i>prolijo</i>')}
+    <p class="sh__sub">Lo abren sin crear cuenta y no pueden cambiar nada. Si después editás el guion, el link se actualiza solo.</p>
+    <div class="share-grid">
+      ${card('c', 'Para el cliente', 'Guion limpio', 'Ve solo el guion: la portada, la idea, lo que necesitamos y las escenas. Sin tus notas internas ni el plan de rodaje.')}
+      ${card('e', 'Para el equipo', 'Todo para grabar', 'El guion con tus notas, el plan de rodaje con tildes para marcar en el celular y los libretos de cada actor.')}
+    </div>
+    ${DEMO ? '<p class="share-note"><b>Ojo:</b> estás en el modo de prueba, así que estos links no abren el guion.</p>' : ''}
+    <input class="share-raw" id="share-raw" readonly hidden aria-label="Link para copiar">`;
+}
+let toastT, TOASTFN = null;
+function toast(msg, label, fn){
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${label ? `<button data-act="toast-act">${esc(label)}</button>` : ''}`;
+  t.hidden = false; TOASTFN = fn || null;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; TOASTFN = null; }, label ? 7000 : 3000);
+}
+
+/* ================= Compartir y PDF ================= */
+function stripInternal(o){
+  if (typeof o === 'string') return o.replace(/\[[^\]]*\]/g, '').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
+  if (Array.isArray(o)) return o.map(stripInternal);
+  if (o && typeof o === 'object') { const r = {}; for (const k in o) r[k] = stripInternal(o[k]); return r; }
+  return o;
+}
+function forClient(g){
+  const c = stripInternal(clone(g));
+  NEC.forEach(n => { c.necesitamos[n.id] = c.necesitamos[n.id].filter(it => it.t); });
+  return c;
+}
+function b64u(bytes){
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s){
+  s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function unpack(s){
+  const stream = new Blob([unb64u(s)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(stream).text());
+}
+function slim(g){
+  const c = clone(g); delete c.links;
+  c.escenas.forEach(e => { delete e.borrador; delete e.org; e.tomas.forEach(t => { if (!t.dur) delete t.dur; if (t.trans === 'corte') delete t.trans; }); });
+  return c;
+}
+/* Links cortos y vivos: chrismihura.com/guiones/?g=<código>. El código es largo y al azar,
+   así nadie adivina el link de otro guion. */
+const linkBase = () => LOCAL && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE;
+const linkURL = id => linkBase() + '?g=' + id;
+function newLinkId(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return b64u(a); }
+function ensureLink(g, aud){
+  if (!g.links[aud]) { g.links[aud] = newLinkId(); touch(g); }
+  return linkURL(g.links[aud]);
+}
+function openShare(){ const g = cur(); if (g) openSheet(shareHTML(g), {type: 'share'}, 'sheet--wide'); }
+function refreshShare(){ const box = $('#modal .sheet'); if (box && SHEET && SHEET.type === 'share') box.innerHTML = shareHTML(cur()); }
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (er) {} ta.remove(); return ok;
+  }
+}
+function buildPrint(aud){
+  const g0 = cur();
+  const g = aud === 'c' && !S.visor ? normalize(forClient(g0), {visor: true}) : g0;
+  prep(g);
+  const intOn = aud === 'e';
+  $('#print').innerHTML = `<div class="doc doc--read">${readHTML(g, {int: intOn})}${aud === 'e' ? `<section class="pr-sec">${rodajeHTML(g)}</section><section class="pr-sec">${libretosHTML(g, {all: true, int: true})}</section>` : ''}</div>`;
+  prep(g0);
+  return g0;
+}
+async function pdf(aud){
+  const g0 = buildPrint(aud);
+  const old = document.title;
+  document.title = ['Guion', g0.cliente, g0.titulo, aud === 'e' ? 'equipo' : ''].filter(Boolean).join(' · ');
+  const done = () => { document.title = old; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  closeSheet();
+  setTimeout(() => { try { window.print(); } catch (e) { toast('No se pudo abrir la impresión.'); } }, 80);
+}
+
+/* ================= Copias ================= */
+async function backup(){
+  const name = `guiones-copia-${new Date().toLocaleDateString('sv')}.json`;
+  const json = JSON.stringify({app: 'guiones-christophe-mihura', v: 2, fecha: new Date().toISOString(), guiones: S.guiones}, null, 1);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json], {type: 'application/json'})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast('Copia descargada');
+}
+function importar(){
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      const arr = Array.isArray(d) ? d : d.guiones;
+      if (!Array.isArray(arr)) throw new Error('formato');
+      arr.forEach(x => { const g = normalize(x); const i = S.guiones.findIndex(y => y.id === g.id); if (i >= 0) S.guiones[i] = g; else S.guiones.push(g); save(g.id); });
+      pickCur(); closeSheet(); render(); toast(`${arr.length} ${arr.length === 1 ? 'guion importado' : 'guiones importados'}`);
+    } catch (e) { toast('Ese archivo no es una copia de guiones.'); }
+  };
+  inp.click();
+}
+
+/* ================= Eventos ================= */
+function onClick(ev){
+  if (ev.target.id === 'modal') { closeSheet(); return; }
+  const a = ev.target.closest('[data-act]');
+  if (!a || a.disabled) return;
+  const act = a.dataset.act, d = a.dataset, g = cur();
+  const T = () => { const e = findEsc(g, SHEET.esc); return {e, t: e && byId(e.tomas, SHEET.toma)}; };
+
+  switch (act) {
+    case 'view':
+      S.view = d.v; S.screen = 'doc'; document.body.classList.remove('show-list');
+      if (S.visor) render(); else { renderMain(); renderTop(); }
+      scrollTo({top: 0}); break;
+    case 'lista': S.screen = 'lista'; document.body.classList.add('show-list'); scrollTo({top: 0}); break;
+    case 'open':
+      S.cur = d.id; S.screen = 'doc'; savePref(); render(); scrollTo({top: 0}); break;
+    case 'goto': { const el = $('#esc-' + d.id); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); break; }
+    case 'new': openSheet(newHTML(), {type: 'new'}, 'sheet--wide'); break;
+    case 'tpl': {
+      const ng = fromTemplate(d.t); S.guiones.unshift(ng); S.cur = ng.id; S.view = 'escribir'; S.screen = 'doc';
+      closeSheet(); save(ng.id); savePref(); render(); scrollTo({top: 0}); focusSoon('.cab__cli'); break; }
+    case 'close': closeSheet(); break;
+    case 'organizar': organizar(false); break;
+    case 'organizar-todo': closeSheet(); organizar(true); break;
+    case 'org-cancel': if (ORG) { ORG.ctrl.abort(); ORG = null; closeBusy(); H.pop(); toast('Cancelado'); } break;
+    case 'add-escena': addEscena(); break;
+    case 'esc-menu': { const e = findEsc(g, d.esc); if (e) openSheet(escMenuHTML(g, e), {type: 'menu'}); break; }
+    case 'esc-add-after': closeSheet(); addEscena(d.esc); break;
+    case 'esc-move': closeSheet(); snap(); if (moveIn(g.escenas, d.esc, +d.dir)) { touch(g); renderMain(); focusSoon(`#esc-${d.esc}`, 'start'); } else H.pop(); break;
+    case 'esc-dup': {
+      closeSheet(); const e = findEsc(g, d.esc); if (!e) break; snap();
+      const c = clone(e); c.id = uid(); c.titulo = c.titulo ? c.titulo + ' (copia)' : ''; c.tomas.forEach(t => { t.id = uid(); });
+      g.escenas.splice(g.escenas.indexOf(e) + 1, 0, c); touch(g); renderMain(); focusSoon(`#esc-${c.id}`, 'start'); break; }
+    case 'esc-del': {
+      const e = findEsc(g, d.esc); if (!e) break; snap();
+      g.escenas = g.escenas.filter(x => x !== e); pruneUnused(g); touch(g); SHEET = null; closeSheet(); renderMain();
+      toast('Escena borrada', 'Deshacer', undo); break; }
+    case 'esc-edit': snap(); openSheet(escSheetHTML(g, d.esc), {type: 'esc', esc: d.esc}); break;
+    case 'esc-set': { const e = findEsc(g, SHEET.esc); if (!e) break; e[d.k] = e[d.k] === d.v ? '' : d.v; touch(g); refreshSheet(); break; }
+    case 'nec-edit': snap(); openSheet(necSheetHTML(g), {type: 'nec'}); break;
+    case 'del-item': g.necesitamos[d.list] = g.necesitamos[d.list].filter(it => it.id !== d.item); touch(g); refreshSheet(); break;
+    case 'toma-edit': snap(); openSheet(tomaSheetHTML(g, d.esc, d.toma), {type: 'toma', esc: d.esc, toma: d.toma, sigs: sigs(g)}); break;
+    case 'add-toma': {
+      const e = findEsc(g, d.esc); if (!e) break; snap();
+      const before = sigs(g);
+      const t = mkToma(); const last = e.tomas[e.tomas.length - 1];
+      if (last) { t.trans = last.trans; last.trans = 'corte'; }
+      e.tomas.push(t); touch(g); renderMain();
+      openSheet(tomaSheetHTML(g, e.id, t.id), {type: 'toma', esc: e.id, toma: t.id, sigs: before}); break; }
+    case 'toma-add-after': {
+      const {e, t} = T(); if (!t) break;
+      const nt = mkToma(); const i = e.tomas.indexOf(t);
+      if (i === e.tomas.length - 1) { nt.trans = t.trans; t.trans = 'corte'; }
+      e.tomas.splice(i + 1, 0, nt); touch(g); SHEET.toma = nt.id; refreshSheet(); break; }
+    case 'toma-move': { const {e, t} = T(); if (t && moveIn(e.tomas, t.id, +d.dir)) { touch(g); refreshSheet(); } break; }
+    case 'toma-del': {
+      const {e, t} = T(); if (!t) break;
+      e.tomas = e.tomas.filter(x => x !== t); pruneUnused(g); touch(g); closeSheet();
+      toast('Toma borrada', 'Deshacer', undo); break; }
+    case 'pk-use': { const {t} = T(); if (!t) break; t.plano = t.plano === d.plano ? null : d.plano; touch(g); refreshSheet(); break; }
+    case 'pk-new': {
+      const {t} = T(); if (!t) break;
+      const used = new Set(g.planos.map(p => p.color));
+      const p = mkPlano('', {sop: 'tripode', mov: 'fija', color: PCOL.find(c => !used.has(c)) || PCOL[g.planos.length % PCOL.length]});
+      g.planos.push(p); t.plano = p.id; touch(g); refreshSheet(); break; }
+    case 'pk-set': {
+      const {t} = T(); const p = t && byId(g.planos, t.plano); if (!p) break;
+      p[d.k] = d.v;
+      if (d.k === 'enc' && !NO_SE_GRABA.includes(d.v) && !p.sop) { p.sop = 'tripode'; p.mov = p.mov || 'fija'; }
+      touch(g); refreshSheet(); break; }
+    case 'pk-none': { const {t} = T(); if (!t) break; t.plano = null; touch(g); refreshSheet(); break; }
+    case 'more': openSheet(moreMenuHTML(g), {type: 'menu'}); break;
+    case 'bump': g.version = (parseInt(g.version, 10) || 1) + 1; touch(g); closeSheet(); renderMain(); toast(`Ahora es la versión ${g.version}`); break;
+    case 'dup-guion': {
+      const c = normalize(Object.assign(clone(g), {id: uid(), titulo: (g.titulo || 'Sin título') + ' (copia)', creado: Date.now(), editado: Date.now(), links: {}}));
+      S.guiones.unshift(c); S.cur = c.id; closeSheet(); save(c.id); savePref(); render(); toast('Guion duplicado'); break; }
+    case 'del-guion': {
+      closeSheet();
+      const copy = clone(g), idx = S.guiones.indexOf(g);
+      Object.values(g.links).forEach(dropLink);
+      S.guiones = S.guiones.filter(x => x !== g); save(g.id);
+      S.cur = null; pickCur(); savePref(); render();
+      toast('Guion borrado', 'Deshacer', () => { const r = normalize(copy); S.guiones.splice(idx, 0, r); S.cur = r.id; save(r.id); render(); });
+      break; }
+    case 'theme': S.theme = S.theme === 'papel' ? 'cine' : 'papel'; savePref(); closeSheet(); render(); break;
+    case 'share': openShare(); break;
+    case 'copy-link': {
+      const url = ensureLink(g, d.aud); refreshShare();
+      copyText(url).then(ok => {
+        if (ok) { toast('Link copiado: pegalo en WhatsApp o en un mail'); return; }
+        const raw = $('#share-raw'); if (raw) { raw.hidden = false; raw.value = url; raw.focus(); raw.select(); }
+        toast('Copialo a mano: ya está seleccionado');
+      });
+      break; }
+    case 'open-link': {
+      const nuevo = !g.links[d.aud], url = ensureLink(g, d.aud); refreshShare();
+      if (!nuevo || !DB.on) { window.open(url, '_blank', 'noopener'); break; }
+      // Link recién creado: primero lo guardamos, después lo abrimos
+      clearTimeout(saveT);
+      Promise.race([flush(), wait(3000)]).then(() => window.open(url, '_blank', 'noopener'));
+      break; }
+    case 'unlink': {
+      const id = g.links[d.aud]; if (!id) break;
+      delete g.links[d.aud]; touch(g); dropLink(id); refreshShare();
+      toast('Listo: ese link ya no abre el guion. Si lo volvés a compartir, sale uno nuevo.'); break; }
+    case 'login': login(); break;
+    case 'logout': closeSheet(); logout(); break;
+    case 'pdf': pdf(d.aud || 'c'); break;
+    case 'lib': S.lib = d.who; renderMain(); break;
+    case 'backup': closeSheet(); backup(); break;
+    case 'import': importar(); break;
+    case 'toast-act': { $('#toast').hidden = true; const f = TOASTFN; TOASTFN = null; if (f) f(); break; }
+  }
+}
+function onInput(ev){
+  const t = ev.target;
+  if (t.matches('[data-search]')) { S.q = t.value; renderSideList(); return; }
+  if (t.dataset.bind && !S.visor && t.type !== 'checkbox' && t.tagName !== 'SELECT') {
+    setBind(t.dataset.bind, t.value);
+    if (t.tagName === 'TEXTAREA') autosize(t);
+  }
+}
+function onChange(ev){
+  const t = ev.target;
+  if (t.tagName === 'SELECT' && t.dataset.bind && !S.visor) { setBind(t.dataset.bind, t.value); return; }
+  if (t.dataset.actChange === 'ver-cliente') { S.verCliente = t.checked; renderMain(); return; }
+  if (t.dataset.rod) {
+    const g = cur(), ck = Object.assign({}, checks(g.id));
+    if (t.checked) ck[t.dataset.rod] = 1; else delete ck[t.dataset.rod];
+    setChecks(g.id, ck);
+    const y = scrollY; renderMain(); scrollTo({top: y});
+  }
+  if (t.matches('input[data-bind="g.duracion"], input[data-bind="g.fecha"]')) touch(cur());
+}
+function onKey(ev){
+  const t = ev.target;
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (ev.key === 'Escape') {
+    if (ORG) return;
+    if (!$('#modal').hidden) { closeSheet(); return; }
+    if (S.screen === 'lista') { S.screen = 'doc'; document.body.classList.remove('show-list'); }
+    return;
+  }
+  if (S.visor) { if (mod && ev.key.toLowerCase() === 'p') { ev.preventDefault(); pdf(S.visor.aud); } return; }
+  if (!cur()) return;
+  const inField = t.matches('input, textarea, select');
+  if (mod && ev.key === 'Enter' && S.view === 'escribir') { ev.preventDefault(); organizar(false); return; }
+  if (mod && ev.key.toLowerCase() === 'z' && !inField) { ev.preventDefault(); undo(); return; }
+  if (mod && ev.key.toLowerCase() === 'p') { ev.preventDefault(); pdf('c'); return; }
+  if (t.dataset.add && ev.key === 'Enter') { ev.preventDefault(); addItem(t.dataset.add, t.value); return; }
+  if (t.matches('.cab__cli') && ev.key === 'Enter') { ev.preventDefault(); $('.cab__tit')?.focus(); return; }
+  if (t.matches('.cab__tit') && ev.key === 'Enter') { ev.preventDefault(); $('.idea textarea')?.focus(); return; }
+  if (t.matches('.hoja__t') && ev.key === 'Enter') { ev.preventDefault(); t.closest('.hoja')?.querySelector('.borrador')?.focus(); }
+}
+
+document.addEventListener('click', onClick);
+document.addEventListener('input', onInput);
+document.addEventListener('change', onChange);
+document.addEventListener('keydown', onKey);
+
+/* ================= Firebase: cuenta y base ================= */
+const FB = { app: null, auth: null, au: null, db: null, fs: null, appCheck: null };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function startFirebase(){
+  const [A, AU, FS] = await Promise.all([fbMod('app'), fbMod('auth'), fbMod('firestore')]);
+  FB.app = A.initializeApp(FB_CFG);
+  FB.au = AU; FB.auth = AU.getAuth(FB.app); FB.auth.languageCode = 'es';
+  FB.fs = FS;
+  // Copia en el dispositivo: abre al toque y deja escribir sin señal (se sube al volver)
+  try { FB.db = FS.initializeFirestore(FB.app, {localCache: FS.persistentLocalCache({tabManager: FS.persistentMultipleTabManager()})}); }
+  catch (e) { FB.db = FS.getFirestore(FB.app); }
+  AU.onAuthStateChanged(FB.auth, user => {
+    if (!user) {
+      stopDB(); S.user = null; S.auth = 'fuera'; S.ready = false; S.guiones = []; S.loadNote = '';
+      closeSheet(); render(); return;
+    }
+    S.user = user; S.auth = 'dentro'; S.ready = false; S.loadNote = ''; render();
+    startDB(); startAppCheck();
+  });
+}
+/* App Check: le prueba a Google que el pedido sale de chrismihura.com (lo exige Organizar) */
+function startAppCheck(){
+  if (!FB.appCheck) FB.appCheck = (async () => {
+    try {
+      if (LOCAL) self.FIREBASE_APPCHECK_DEBUG_TOKEN = lsGet('cm-appcheck-debug') || true;
+      const m = await fbMod('app-check');
+      m.initializeAppCheck(FB.app, {provider: new m.ReCaptchaEnterpriseProvider(RECAPTCHA), isTokenAutoRefreshEnabled: true});
+    } catch (e) { /* sin App Check, Organizar usa el modo simple */ }
+  })();
+  return FB.appCheck;
+}
+async function login(){
+  if (!FB.auth) { toast('Un segundo, todavía estoy cargando.'); return; }
+  const prov = new FB.au.GoogleAuthProvider();
+  prov.setCustomParameters({prompt: 'select_account'});
+  try { await FB.au.signInWithPopup(FB.auth, prov); }
+  catch (e) {
+    const c = String(e && e.code || '');
+    if (/popup-closed|cancelled-popup/.test(c)) return;
+    toast(/popup-blocked/.test(c) ? 'El navegador bloqueó la ventanita para entrar. Permitila y tocá Entrar de nuevo.' : 'No se pudo entrar. Probá de nuevo.');
+  }
+}
+async function logout(){
+  clearTimeout(saveT);
+  if (DB.dirty.size) await Promise.race([flush(), wait(4000)]);
+  try { await FB.au.signOut(FB.auth); } catch (e) { toast('No se pudo cerrar la sesión.'); }
+}
+function noAccess(){
+  stopDB();
+  toast('Esa cuenta no tiene acceso: esta parte es solo para Christophe.', 'Entendido', () => {});
+  FB.au.signOut(FB.auth).catch(() => {});
+}
+
+/* La base, con la misma forma que usa el resto de la app */
+function fsAdapter(){
+  const {doc, setDoc, deleteDoc, collection, onSnapshot} = FB.fs, db = FB.db;
+  return {
+    doc: p => ({ set: o => setDoc(doc(db, p), o), delete: () => deleteDoc(doc(db, p)) }),
+    collection: n => ({ onSnapshot: (ok, bad) => onSnapshot(collection(db, n), ok, bad) })
+  };
+}
+function stopDB(){
+  DB.unsub.forEach(u => { try { u(); } catch (e) {} });
+  DB.unsub = []; DB.on = false; DB.ck = {};
+}
+function startDB(){
+  stopDB();
+  DB.db = fsAdapter(); DB.on = true;
+  const slow = setTimeout(() => { if (!S.ready) { S.loadNote = 'Está tardando más de lo normal… Revisá tu conexión.'; render(); } }, 10000);
+  DB.unsub.push(DB.db.collection('guiones').onSnapshot(snap => {
+    let curChanged = false;
+    const seen = new Set();
+    for (const d of snap.docs) {
+      const x = d.data(); if (!x || typeof x.json !== 'string') continue;
+      let g; try { g = normalize(Object.assign(JSON.parse(x.json), {id: d.id})); } catch (e) { continue; }
+      seen.add(g.id);
+      if (DB.dirty.has(g.id) || DB.busy.has(g.id)) continue;
+      const i = S.guiones.findIndex(y => y.id === g.id);
+      if (i < 0) S.guiones.push(g);
+      else if ((S.guiones[i].editado || 0) < (g.editado || 0)) { S.guiones[i] = g; if (g.id === S.cur) curChanged = true; }
+    }
+    if (!snap.metadata.fromCache) S.guiones = S.guiones.filter(g => seen.has(g.id) || DB.dirty.has(g.id) || DB.busy.has(g.id));
+    if (!S.ready) {
+      if (snap.metadata.fromCache && !snap.docs.length) return;
+      clearTimeout(slow); S.ready = true; S.loadNote = ''; pickCur(); render(); syncLinks(); return;
+    }
+    if (!byId(S.guiones, S.cur)) { pickCur(); render(); return; }
+    renderSideList();
+    const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, select');
+    if (curChanged && !typing && !SHEET) renderMain();
+  }, err => {
+    clearTimeout(slow);
+    if (err && err.code === 'permission-denied') { noAccess(); return; }
+    if (!S.ready) { S.loadNote = 'No pude abrir tus guiones. Revisá tu conexión y recargá la página.'; render(); return; }
+    toast('Se cortó la conexión con tus guiones. Reconectando…');
+    setTimeout(() => { if (S.auth === 'dentro') startDB(); }, 5000);
+  }));
+  DB.unsub.push(DB.db.collection('rodaje').onSnapshot(snap => {
+    for (const d of snap.docs) { const x = d.data(); if (x && x.ck && typeof x.ck === 'object' && !DB.ckBusy.has(d.id)) DB.ck[d.id] = Object.assign({}, x.ck); }
+    if (S.ready && S.view === 'rodaje' && !SHEET) { const y = scrollY; renderMain(); scrollTo({top: y}); }
+  }, () => {}));
+  if (DB.dirty.size) save();
+}
+
+/* Al abrir: revisa que cada link compartido tenga la última versión (por si un guardado se
+   cortó, por ejemplo sin señal) y la corrige si hace falta. */
+async function syncLinks(){
+  const {getDoc, doc} = FB.fs;
+  for (const g of S.guiones) for (const aud of ['c', 'e']) {
+    const id = g.links[aud]; if (!id || !DB.on) continue;
+    try {
+      const json = JSON.stringify(slim(aud === 'c' ? forClient(g) : g));
+      const sn = await getDoc(doc(FB.db, 'links', id));
+      if (sn.exists() && sn.data().json === json) { LJ[id] = json; continue; }
+      await DB.db.doc('links/' + id).set({aud, editado: g.editado, json}); LJ[id] = json;
+    } catch (e) { /* se reintenta en el próximo guardado */ }
+  }
+}
+
+/* ================= Link de cliente o de equipo ================= */
+function showVisor(g, aud){
+  S.visor = {g, aud}; S.view = 'guion';
+  document.title = ['Guion', g.cliente, g.titulo].filter(Boolean).join(' · ');
+  render();
+}
+async function openShared(id){
+  const msg = t => { $('#app').innerHTML = messageHTML(t); };
+  msg('Abriendo el guion…');
+  if (!okId(id)) { msg(`Este link está incompleto. Pedile a ${NOMBRE} que te lo reenvíe.`); return; }
+  try {
+    const [A, L] = await Promise.all([fbMod('app'), fbMod('firestore-lite')]);
+    const db = L.getFirestore(A.initializeApp(FB_CFG));
+    let snap = null;
+    for (let i = 0; i < 4; i++) {   // recién creado, puede tardar unos segundos en llegar
+      snap = await L.getDoc(L.doc(db, 'links', id));
+      if (snap.exists()) break;
+      if (i < 3) await wait(1500);
+    }
+    if (!snap.exists()) { msg(`Este link ya no está activo. Pedile a ${NOMBRE} uno nuevo.`); return; }
+    const x = snap.data();
+    showVisor(normalize(JSON.parse(x.json), {visor: true}), x.aud === 'e' ? 'e' : 'c');
+  } catch (e) {
+    msg('No pude abrir el guion. Revisá tu conexión y recargá la página.');
+  }
+}
+
+/* ================= Arranque ================= */
+function loadScript(src){ return new Promise(r => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = r; document.head.appendChild(s); }); }
+async function boot(){
+  loadPref();
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('g')) { openShared(qs.get('g')); return; }
+  // Links viejos, con el guion adentro (#c. cliente, #e. equipo)
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (/^[ce]\./.test(h)) {
+    try { showVisor(normalize(await unpack(h.slice(2)), {visor: true}), h[0]); }
+    catch (e) { $('#app').innerHTML = messageHTML(`No pude abrir este guion. Pedile a ${NOMBRE} que te reenvíe el link.`); }
+    return;
+  }
+  if (DEMO) {
+    await loadScript('/guiones-app/demo.js');
+    loadLocal(); pickCur(); S.auth = 'dentro'; S.ready = true; render();
+    const prueba = qs.get('prueba-pdf');
+    if (prueba === 'c' || prueba === 'e') buildPrint(prueba);
+    return;
+  }
+  render();
+  try { await startFirebase(); }
+  catch (e) { S.auth = 'cargando'; S.loadNote = 'No pude conectar. Revisá tu conexión y recargá la página.'; render(); }
+}
+addEventListener('hashchange', () => { if (/^#[ce]\./.test(location.hash) || S.visor) location.reload(); });
+boot();
+})();
