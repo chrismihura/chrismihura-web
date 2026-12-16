@@ -199,6 +199,7 @@ body.paper .busy__ico{color:var(--acc)}
 .busy h2{font-family:var(--serif);font-weight:400;font-size:38px;letter-spacing:-.04em;line-height:1;margin:6px 0 0}
 .busy h2 i{color:var(--acc)}
 .busy p{margin:0;font-size:13.5px;color:var(--ink2)}
+.busy .busy__nota{font-size:12px;color:var(--ink3);margin:-4px 0 6px}
 .busy__bar{width:220px;height:4px;border-radius:4px;background:var(--card2);overflow:hidden;margin:6px 0 8px}
 .busy__bar i{display:block;width:40%;height:100%;border-radius:4px;background:var(--yellow);animation:slide 1.4s var(--ease) infinite}
 @keyframes spin{to{transform:rotate(360deg)}}

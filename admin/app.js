@@ -693,11 +693,13 @@ Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta form
 Reglas:
 1. Primero leé todo: la idea, los títulos y los borradores. Entendé qué pasa, dónde pasa y quién habla. Recién después armá las tomas.
 2. Una toma es un plano de cámara continuo. Si cambia el encuadre, la posición de la cámara o el lugar, es otra toma. Respetá el orden del borrador.
-3. "video": qué se ve (acciones, gente, objetos, lugar), en frases cortas y claras. Los diálogos NUNCA van en "video".
+3. "video": qué se ve (acciones, gente, objetos, lugar), en frases cortas y claras. Podés pasar a "video" lo que dicen las acotaciones (ej.: "(se miran)" → "Se miran."), pero no inventes acciones nuevas. Los diálogos NUNCA van en "video".
 4. "audio": qué se escucha, una cosa por línea (separadas con \\n):
    - Diálogo: "Nombre: lo que dice", sin comillas. El autor escribe los diálogos de muchas formas y todas son diálogo: "Juan: Hola", "Juan- Hola", "Juan - “Hola”", "Juan — Hola", "Juan dice: hola", o la frase entre comillas después del nombre.
    - Cómo lo dice o qué hace mientras habla, entre paréntesis: "Juan: (mirando al frente) Hola".
    - Voz en off: "VO Nombre: texto". Música, sonido o texto en pantalla: "Música: …", "SFX: …", "Texto: …". Entrevistas: "Pregunta: …" y "Nombre: respuesta".
+   - Cada línea de "audio" empieza con quién habla o con su etiqueta (Música:, SFX:, Texto:…). Una acción suelta (ej.: "Se miran.") nunca va en "audio": va en "video".
+   - Poné solo lo que el autor escribió que se escucha: no agregues música, sonidos ni efectos que no estén en el borrador. Si en una toma no se escucha nada escrito, "audio" va vacío.
 5. Ortografía: corregí SIEMPRE la ortografía, las tildes (qué, cómo, cuándo, dónde, está, más, también, sí, tú/vos…), los signos de apertura ¿ y ¡, la puntuación y las mayúsculas, en todo lo que devuelvas: títulos, lo que se ve, diálogos, planos y lugares. Cada texto empieza con mayúscula. Mantené sus palabras, su forma de hablar y sus modismos o groserías (che, boludo, carajo…): no los cambies ni los suavices.
 6. No inventes diálogos, acciones, personajes ni datos que no estén. Lo que esté entre [corchetes] son notas internas: copialas tal cual, con sus corchetes, en "video" o "audio" según de qué hablen. Lo que esté entre *asteriscos* es un resaltado: mantenelo.
 7. Planos. Un plano es una posición de cámara. TODA toma lleva plano: nunca dejes "plano" vacío.
@@ -720,7 +722,7 @@ Reglas:
    - "lugar": dónde se graba, deducido de lo que cuenta el guion (ej.: si charlan sentados en un banco de plaza, "Plaza, banco"). Dejalo vacío solo si no hay ninguna pista.
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
-12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Frases cortas con mayúscula.
+12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
 13. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"?
 
 Datos del guion:
@@ -752,14 +754,36 @@ function camEscena(e){
   return '';
 }
 /* Un diálogo que quedó en "lo que se ve" pasa a "lo que se escucha" */
+// Acción suelta que quedó en "audio" ("Se miran.", "Lo mira a Delfi."): va a "video"
+const ACCION = /^(Se|Lo|La|Los|Las|Le|Les)\s+[a-záéíóúñ]+/;
 function fixVA(video, audio){
-  const v = [], a = [];
+  const v = [], a = [], au = [];
   String(video || '').split('\n').forEach(l => {
     const d = dashLine(l), p = parseLine(d);
     const habla = (p.k === 'dlg' || p.k === 'vo' || p.k === 'q') && (d !== l.trim() || /^["“«]/.test(String(p.body).trim()));
     if (habla) a.push(d); else v.push(l);
   });
-  return {video: v.join('\n').trim(), audio: [String(audio || '').trim(), ...a].filter(Boolean).join('\n')};
+  String(audio || '').split('\n').forEach(l => {
+    const t = l.trim();
+    if (t && parseLine(t).k === 'txt' && ACCION.test(t) && t.split(/\s+/).length <= 6 && !/["“”«»:]/.test(t)) v.push(t); else au.push(l);
+  });
+  return {video: v.join('\n').trim(), audio: [au.join('\n').trim(), ...a].filter(Boolean).join('\n')};
+}
+// *Resaltado* que escribió el autor y el organizador perdió: se vuelve a marcar
+function marcas(e){
+  const segs = [...String(e.borrador || '').matchAll(/\*([^*\n]{3,})\*/g)].map(m => m[1].trim());
+  if (!segs.length) return;
+  e.tomas.forEach(t => ['video', 'audio'].forEach(f => {
+    let s = t[f] || '';
+    segs.forEach(x => {
+      if (s.includes(`*${x}*`)) return;
+      for (const y of [x, x.replace(/[.\s]+$/, '')]) {
+        const i = y.length > 2 ? s.indexOf(y) : -1;
+        if (i >= 0 && s[i - 1] !== '*') { s = s.slice(0, i) + `*${y}*` + s.slice(i + y.length); break; }
+      }
+    });
+    t[f] = s;
+  }));
 }
 function applyOrg(g, list, res){
   const ok = (arr, v) => arr.some(x => x.id === v) ? v : '';
@@ -812,7 +836,7 @@ function applyOrg(g, list, res){
     }).filter(t => t.video || t.audio || t.plano);
     if (!tomas.length) return;
     tomas.forEach(t => { if (!t.plano) t.plano = planoAuto(t.video) || planoAuto(camEscena(e)); });
-    e.tomas = tomas;
+    e.tomas = tomas; marcas(e);
     const nuevoT = cap(str(x.titulo)).slice(0, 80), viejo = e.titulo.trim();
     if (nuevoT && !viejo) e.titulo = nuevoT;
     else if (nuevoT && normTxt(viejo) === normTxt(nuevoT)) e.titulo = nuevoT;   // misma palabra, con la ortografía corregida
@@ -855,23 +879,28 @@ async function organizar(todo){
   if (!models) fallo = 'No pude conectar con el organizador.';
   if (models && ORG === my) {
     const prompt = promptFor(g, list);
-    for (const model of models) {
-      const corte = new AbortController(), tm = setTimeout(() => corte.abort(), 45000);   // si se cuelga, pasa al siguiente
+    // Se pide la respuesta entera: pedida de a pedacitos (stream) este modelo la cortaba siempre
+    // y todo terminaba en el modo simple. Con más escenas la respuesta es más larga: más tiempo de espera.
+    const espera = Math.min(150, 40 + 20 * list.length) * 1000;
+    const intentos = [models[0], models[0], ...models.slice(1)];   // si el primero está saturado, un reintento
+    let saturado = false;
+    for (let i = 0; i < intentos.length; i++) {
+      if (i === 1 && !saturado) continue;
+      if (i === 1) await new Promise(r => setTimeout(r, 1500));
+      if (ORG !== my) return;
+      const corte = new AbortController(), tm = setTimeout(() => corte.abort(), espera);   // si se cuelga, pasa al siguiente
       try {
-        const r = await model.generateContentStream(prompt, {signal: AbortSignal.any([ctrl.signal, corte.signal]), timeout: 45000});
-        let txt = '';
-        for await (const ch of r.stream) {
-          if (ORG !== my) return;
-          try { txt += ch.text(); } catch (er) { /* trozo sin texto */ }
-          busyProgress((txt.match(/"video"\s*:/g) || []).length);
-        }
+        const r = await intentos[i].generateContent(prompt, {signal: AbortSignal.any([ctrl.signal, corte.signal]), timeout: espera});
         clearTimeout(tm);
+        if (ORG !== my) return;
+        const txt = r.response.text();
         res = parseJSON(txt); viaIA = true; fallo = ''; break;
       } catch (e) {
         clearTimeout(tm);
         if (ctrl.signal.aborted || ORG !== my) return;
         const st = e && e.customErrorData && e.customErrorData.status;
-        fallo = st === 429 ? 'El organizador está con mucha demanda.' : 'El organizador no respondió bien.';
+        saturado = st === 429 || st === 503;
+        fallo = saturado ? 'El organizador está con mucha demanda.' : 'El organizador no respondió bien.';
       }
     }
   }
@@ -888,17 +917,21 @@ async function organizar(todo){
   const msg = `${list.length === 1 ? 'Escena organizada' : `${list.length} escenas organizadas`}: ${nt} ${nt === 1 ? 'toma' : 'tomas'}.`;
   toast(fallo ? `${fallo} Lo ordené en modo simple: revisalo.` : viaIA ? `${msg} Revisá y tocá cualquier toma para cambiarla.` : `${msg} Modo simple: revisalo.`, 'Deshacer', undo);
 }
+let BUSY_T = 0;
 function openBusy(n){
   const b = $('#busy');
+  const pasos = [`Leyendo ${n === 1 ? 'la escena' : `las ${n} escenas`}…`, 'Entendiendo la historia…', 'Armando las tomas y los planos…', 'Corrigiendo la ortografía…', 'Calculando cuánto dura cada toma…', 'Ya casi está…'];
   b.innerHTML = `<div class="busy__in"><span class="busy__ico">${ico(UI.spark)}</span>
     <h2>Organizando tu <i>guion</i></h2>
-    <p id="busy-p">Leyendo ${n === 1 ? 'la escena' : `las ${n} escenas`}…</p>
+    <p id="busy-p">${pasos[0]}</p>
     <div class="busy__bar"><i></i></div>
+    <p class="busy__nota">Puede tardar hasta un minuto.</p>
     <button class="btn-g" data-act="org-cancel">Cancelar</button></div>`;
   b.hidden = false;
+  let k = 0; clearInterval(BUSY_T);
+  BUSY_T = setInterval(() => { const p = $('#busy-p'); if (!p || k >= pasos.length - 1) return clearInterval(BUSY_T); p.textContent = pasos[++k]; }, 5000);
 }
-function busyProgress(k){ const p = $('#busy-p'); if (p && k) p.textContent = `Ya armé ${k} ${k === 1 ? 'toma' : 'tomas'}…`; }
-function closeBusy(){ const b = $('#busy'); b.hidden = true; b.innerHTML = ''; }
+function closeBusy(){ clearInterval(BUSY_T); const b = $('#busy'); b.hidden = true; b.innerHTML = ''; }
 
 /* ================= Render: piezas ================= */
 function chip(g, t, o = {}){
