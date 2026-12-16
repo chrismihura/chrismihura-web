@@ -874,18 +874,25 @@ const natOf = b => b.parentElement.querySelector(b.matches('[data-cal-txt]') ? '
 const keyOf = n => n.dataset.bind ? `[data-bind="${n.dataset.bind}"]` : `[data-pb="${n.dataset.pb}"]`;
 function closePop(focus){
   if (!POP) return;
+  if (POP.kind === 'cal' && POP.hora) { const h = whlLeer(); if (h && h !== POP.hora) { POP.hora = POP.horaAnt = h; calSave(); } }
   const P = POP; POP = null;
-  P.el.remove(); P.btn.setAttribute('aria-expanded', 'false');
-  if (focus && P.btn.isConnected) P.btn.focus();
+  P.btn.setAttribute('aria-expanded', 'false');
+  for (const x of [P.el, P.velo]) if (x) { x.classList.add('sale'); setTimeout(() => x.remove(), 170); }
+  if (focus && P.btn.isConnected) P.btn.focus({preventScroll: true});
 }
 function placePop(){
   if (!POP) return;
-  const box = POP.btn.closest('.dato, .fld') || POP.btn, r = box.getBoundingClientRect(), el = POP.el;
+  const el = POP.el;
+  if (el.classList.contains('pop--centro')) { el.style.left = el.style.top = ''; return; }   // en el celu va centrado, lo hace el CSS
+  const box = POP.btn.closest('.dato, .fld') || POP.btn, r = box.getBoundingClientRect();
   if (POP.kind === 'dd') el.style.minWidth = Math.max(200, r.width) + 'px';
   const w = el.offsetWidth, h = el.offsetHeight;
   let top = r.bottom + 6, up = false;
-  if (top + h > innerHeight - 8 && r.top - h - 6 > 8) { top = r.top - h - 6; up = true; }
-  el.style.left = Math.round(Math.min(Math.max(8, r.left), innerWidth - w - 8)) + 'px';
+  if (top + h > innerHeight - 8) {
+    if (r.top - h - 6 > 8) { top = r.top - h - 6; up = true; } else top = innerHeight - h - 8;
+  }
+  const left = POP.kind === 'cal' ? r.left + r.width / 2 - w / 2 : r.left;
+  el.style.left = Math.round(Math.min(Math.max(8, left), innerWidth - w - 8)) + 'px';
   el.style.top = Math.round(Math.max(8, top)) + 'px';
   el.classList.toggle('pop--up', up);
 }
@@ -906,52 +913,124 @@ function openPop(btn){
     const natH = conHora && !POP.txt ? btn.parentElement.querySelector('.dd__nat--h') : null;
     const leido = POP.txt ? leerTexto(nat.value) : {iso: nat.value, hora: natH ? natH.value : ''};
     const d = parseISO(leido.iso), base = d || new Date();
-    Object.assign(POP, {conHora, natH, keyH: natH ? keyOf(natH) : '', sel: d ? isoOf(d) : '', hora: okHora(leido.hora), mmP: '', vista: 'dia',
+    Object.assign(POP, {conHora, natH, keyH: natH ? keyOf(natH) : '', sel: d ? isoOf(d) : '', hora: okHora(leido.hora), horaAnt: okHora(leido.hora) || '09:00',
       y: base.getFullYear(), m: base.getMonth(), foco: isoOf(base)});
+    if (conHora) el.setAttribute('aria-label', 'Elegir día y horario');
+    const centro = innerWidth < 640;
+    el.classList.toggle('pop--centro', centro);
+    el.classList.toggle('pop--lado', conHora && !centro);
     el.innerHTML = calHTML();
+    el.addEventListener('scroll', whlScroll, true);
+    el.addEventListener('wheel', whlRueda, {passive: false});
+    if (centro) { POP.velo = document.createElement('div'); POP.velo.className = 'pop-velo'; document.body.appendChild(POP.velo); }
   }
   document.body.appendChild(el);
   btn.setAttribute('aria-expanded', 'true');
   placePop();
+  if (kind === 'cal' && POP.conHora) whlInit();
   (el.querySelector(kind === 'dd' ? '.pop__opt.on' : '.cal__d[tabindex="0"]') || el.querySelector('button')).focus({preventScroll: true});
 }
+/* Calendario estilo Apple: mes arriba, días en círculos, y si el campo lo permite,
+   el horario con un interruptor y una rueda de hora y minutos (24 h) */
+const calVacio = () => !POP.sel && !POP.hora && !(POP.txt && POP.nat.value);
 function calHTML(){
-  if (POP.vista === 'hora') return horaHTML();
-  const {y, m, sel, foco} = POP, start = (new Date(y, m, 1).getDay() + 6) % 7, hoy = isoOf(new Date());
+  return `<div class="cal__body"><div class="cal__top">${calTopHTML()}</div>${POP.conHora ? horaHTML() : ''}</div>
+    <div class="cal__foot"><button type="button" class="lnk" data-borrar${calVacio() ? ' style="visibility:hidden"' : ''}>Borrar</button><button type="button" class="btn-y btn-sm" data-listo>Listo</button></div>`;
+}
+function calTopHTML(dir){
+  const {y, m, sel} = POP, start = (new Date(y, m, 1).getDay() + 6) % 7, hoy = isoOf(new Date()), mes = `${y}-${pad(m + 1)}`;
+  const foco = [POP.foco, sel, hoy].find(x => x && x.slice(0, 7) === mes) || mes + '-01';
   let cells = '';
-  for (let i = 0; i < 42; i++) {
+  const total = Math.ceil((start + new Date(y, m + 1, 0).getDate()) / 7) * 7;   // solo las semanas que hacen falta
+  for (let i = 0; i < total; i++) {
     const d = new Date(y, m, 1 - start + i, 12), iso = isoOf(d);
-    cells += `<button type="button" class="cal__d${d.getMonth() !== m ? ' out' : ''}${iso === hoy ? ' hoy' : ''}${iso === sel ? ' on' : ''}" data-d="${iso}" tabindex="${iso === foco ? 0 : -1}" aria-label="${esc(fmtDia(iso))}"${iso === sel ? ' aria-pressed="true"' : ''}>${d.getDate()}</button>`;
+    if (d.getMonth() !== m) { cells += '<span class="cal__d out" aria-hidden="true"></span>'; continue; }
+    cells += `<button type="button" class="cal__d${iso === hoy ? ' hoy' : ''}${iso === sel ? ' on' : ''}" data-d="${iso}" tabindex="${iso === foco ? 0 : -1}" aria-label="${esc(fmtDia(iso))}${iso === hoy ? ' (hoy)' : ''}" aria-pressed="${iso === sel}">${d.getDate()}</button>`;
   }
-  return `<div class="cal__head"><button type="button" class="cal__nav" data-nav="-1" aria-label="Mes anterior">${ico(UI.chevL)}</button>
-      <b class="cal__mes">${cap(MES[m])} <i>${y}</i></b>
-      <button type="button" class="cal__nav" data-nav="1" aria-label="Mes siguiente">${ico(UI.chevR)}</button></div>
+  return `<div class="cal__head"><b class="cal__mes">${cap(MES[m])} <i>${y}</i></b>
+      <span class="cal__navs"><button type="button" class="cal__hoy" data-hoy>Hoy</button>
+      <button type="button" class="cal__nav" data-nav="-1" aria-label="Mes anterior">${ico(UI.chevL)}</button>
+      <button type="button" class="cal__nav" data-nav="1" aria-label="Mes siguiente">${ico(UI.chevR)}</button></span></div>
     <div class="cal__dow">${DOW.map(x => `<span>${x}</span>`).join('')}</div>
-    <div class="cal__grid">${cells}</div>
-    <div class="cal__foot">${sel || POP.hora || (POP.txt && POP.nat.value) ? '<button type="button" class="lnk" data-borrar>Borrar</button>' : '<span></span>'}
-      <span class="cal__acc">${POP.conHora ? `<button type="button" class="cal__hbtn${POP.hora ? ' on' : ''}" data-vh aria-label="${POP.hora ? 'Cambiar el horario: ' + POP.hora : 'Agregar horario'}">${ico(UI.reloj)}<span>${POP.hora || 'Horario'}</span></button>` : ''}<button type="button" class="btn-g btn-sm" data-hoy>Hoy</button></span></div>`;
+    <div class="cal__grid${dir ? (dir < 0 ? ' va-izq' : ' va-der') : ''}">${cells}</div>`;
 }
-/* Horario en 24 h: primero la hora, después los minutos (de a 5). Es opcional. */
 function horaHTML(){
-  const [hh, mm] = POP.hora ? POP.hora.split(':') : ['', POP.mmP];
-  const cel = (k, v, on, t) => `<button type="button" class="hr__c${on ? ' on' : ''}" data-${k}="${v}"${on ? ' aria-pressed="true"' : ''}>${t}</button>`;
-  return `<div class="cal__head"><button type="button" class="cal__nav" data-vd aria-label="Volver al calendario">${ico(UI.chevL)}</button>
-      <b class="cal__mes cal__mes--h">${esc(POP.sel ? fechaTexto(POP.sel) : 'Horario')}</b><span class="cal__sp"></span></div>
-    <p class="hr__l">Hora <span>· formato 24 h</span></p>
-    <div class="hr__g">${Array.from({length: 24}, (_, i) => cel('hh', pad(i), pad(i) === hh, pad(i))).join('')}</div>
-    <p class="hr__l">Minutos</p>
-    <div class="hr__g">${Array.from({length: 12}, (_, i) => cel('mm', pad(i * 5), pad(i * 5) === mm, ':' + pad(i * 5))).join('')}</div>
-    <div class="cal__foot"><button type="button" class="lnk" data-sinh>${POP.hora ? 'Quitar horario' : 'Solo el día'}</button><button type="button" class="btn-y btn-sm" data-listo>Listo</button></div>`;
+  const on = !!POP.hora, [hh, mm] = (POP.hora || POP.horaAnt).split(':');
+  const col = (k, n, paso, v, lab) => `<div class="whl__col" data-col="${k}" role="listbox" aria-label="${lab}" tabindex="${on ? 0 : -1}"><div class="whl__pad"></div>`
+    + Array.from({length: n}, (_, i) => { const t = pad(i * paso); return `<button type="button" class="whl__i${t === v ? ' on' : ''}" data-wi="${i}" role="option" aria-selected="${t === v}" tabindex="-1"><span>${t}</span></button>`; }).join('')
+    + '<div class="whl__pad"></div></div>';
+  return `<div class="cal__hora${on ? ' on' : ''}">
+      <div class="cal__hr"><span class="cal__hrl">${ico(UI.reloj)}<span><b>Horario</b><small>${on ? 'Formato 24 h' : 'Solo el día'}</small></span></span>
+        <button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="Agregar horario" data-sw><i></i></button></div>
+      <div class="whl"><div><div class="whl__in"><span class="whl__band"></span>${col('h', 24, 1, hh, 'Hora')}<span class="whl__sep" aria-hidden="true">:</span>${col('m', 12, 5, mm, 'Minutos')}</div></div></div>
+    </div>`;
 }
-function calRedraw(){
-  POP.el.innerHTML = calHTML(); placePop();
-  (POP.el.querySelector(POP.vista === 'hora' ? '.hr__c.on, .hr__c' : '.cal__d[tabindex="0"]') || POP.el.querySelector('button'))?.focus({preventScroll: true});
-}
-function calGo(y, m, foco){
+function calGo(y, m, foco, dir){
   const d = new Date(y, m, 1); POP.y = d.getFullYear(); POP.m = d.getMonth(); if (foco) POP.foco = foco;
-  POP.el.innerHTML = calHTML(); placePop();
-  POP.el.querySelector(foco ? '.cal__d[tabindex="0"]' : '.cal__nav[data-nav]')?.focus({preventScroll: true});
+  POP.el.querySelector('.cal__top').innerHTML = calTopHTML(dir);
+  placePop();
+  POP.el.querySelector(foco ? '.cal__d[tabindex="0"]' : `[data-nav="${dir}"]`)?.focus({preventScroll: true});
 }
+function calPie(){ const b = POP.el.querySelector('[data-borrar]'); if (b) b.style.visibility = calVacio() ? 'hidden' : ''; }
+
+/* La rueda: se mueve con el dedo, la ruedita del mouse o las flechas, y se guarda sola */
+const whlCols = () => POP ? [...POP.el.querySelectorAll('.whl__col')] : [];
+const whlH = c => c.querySelector('.whl__i').offsetHeight || 34;
+const whlIdx = c => Math.max(0, Math.min(c.querySelectorAll('.whl__i').length - 1, Math.round(c.scrollTop / whlH(c))));
+function whlLeer(){ const [h, m] = whlCols(); return h && m ? pad(whlIdx(h)) + ':' + pad(whlIdx(m) * 5) : ''; }
+function whlPintar(c){
+  const H = whlH(c), mid = c.scrollTop + c.clientHeight / 2;
+  for (const it of c.querySelectorAll('.whl__i')) {
+    const d = (it.offsetTop + H / 2 - mid) / H, a = Math.min(Math.abs(d), 3), n = it.firstChild;
+    n.style.transform = `rotateX(${Math.max(-70, Math.min(70, -d * 21)).toFixed(1)}deg) scale(${(1 - a * .045).toFixed(3)})`;
+    n.style.opacity = Math.max(.12, 1 - a * .32).toFixed(2);
+  }
+}
+function whlIr(c, i, suave){
+  const n = c.querySelectorAll('.whl__i').length; i = Math.max(0, Math.min(n - 1, i)); c._dest = i;
+  c.scrollTo({top: i * whlH(c), behavior: suave ? 'smooth' : 'auto'});
+  if (!suave) whlPintar(c);
+}
+function whlInit(){
+  const [hh, mm] = (POP.hora || POP.horaAnt).split(':'), [h, m] = whlCols();
+  if (!h) return;
+  whlIr(h, +hh, false); whlIr(m, Math.round(+mm / 5), false);
+}
+function whlMarcar(){
+  const [hh, mm] = (POP.hora || POP.horaAnt).split(':');
+  whlCols().forEach((c, k) => c.querySelectorAll('.whl__i').forEach(it => { const on = it.textContent === (k ? mm : hh); it.classList.toggle('on', on); it.setAttribute('aria-selected', on); }));
+}
+function whlScroll(ev){
+  const c = ev.target; if (!c.classList || !c.classList.contains('whl__col')) return;
+  if (!c._raf) c._raf = requestAnimationFrame(() => { c._raf = 0; whlPintar(c); });
+  clearTimeout(c._t); c._t = setTimeout(() => { c._dest = undefined; whlFin(); }, 120);
+}
+function whlFin(){
+  if (!POP || !POP.hora) return;
+  const h = whlLeer(); if (!h || h === POP.hora) return;
+  POP.hora = POP.horaAnt = h; calSave(); whlMarcar();
+}
+function whlPaso(c, s){ if (POP.hora) whlIr(c, (c._dest ?? whlIdx(c)) + s, true); }
+function whlRueda(ev){
+  const c = ev.target.closest && ev.target.closest('.whl__col'); if (!c) return;
+  ev.preventDefault();
+  c._acc = (c._acc || 0) + ev.deltaY * (ev.deltaMode === 1 ? 33 : 1);   // mouse: un número por cada clic de la ruedita
+  if (Math.abs(c._acc) < 40) return;
+  const n = Math.min(4, Math.max(1, Math.round(Math.abs(c._acc) / 100)));
+  whlPaso(c, Math.sign(c._acc) * n); c._acc = 0;
+}
+function horaOn(on, h){
+  POP.hora = on ? okHora(h) || POP.horaAnt : '';
+  if (on) POP.horaAnt = POP.hora;
+  calSave();
+  const box = POP.el.querySelector('.cal__hora'), sw = box.querySelector('[data-sw]');
+  box.classList.toggle('on', on); sw.classList.toggle('on', on); sw.setAttribute('aria-checked', on);
+  box.querySelector('.cal__hrl small').textContent = on ? 'Formato 24 h' : 'Solo el día';
+  whlCols().forEach(c => { c.tabIndex = on ? 0 : -1; });
+  if (on) { whlInit(); whlMarcar(); }
+  calPie();
+}
+
 // Guarda el valor en el campo de siempre y avisa, igual que si lo hubieras escrito
 function fire(n, v){ n.value = v; n.dispatchEvent(new Event('input', {bubbles: true})); n.dispatchEvent(new Event('change', {bubbles: true})); }
 const vivo = (n, sel) => n.isConnected ? n : (document.querySelector(sel) || n);
@@ -974,30 +1053,33 @@ function calSave(){
 }
 function calDia(iso){
   POP.sel = iso; calSave();
-  if (POP.conHora) { POP.vista = 'hora'; calRedraw(); } else closePop(true);
+  if (!POP.conHora) return closePop(true);       // sin horario: elegir el día ya cierra
+  const d = parseISO(iso);
+  if (d.getMonth() !== POP.m || d.getFullYear() !== POP.y) return calGo(d.getFullYear(), d.getMonth(), iso, d < new Date(POP.y, POP.m, 1) ? -1 : 1);
+  POP.foco = iso;
+  POP.el.querySelectorAll('.cal__d[data-d]').forEach(x => { const on = x.dataset.d === iso; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.tabIndex = on ? 0 : -1; });
+  calPie();
 }
 function popClick(ev){
   const b = ev.target.closest('button'); if (!b || !POP) return;
   if (b.dataset.v !== undefined) return popPut(b.dataset.v);
-  if (b.dataset.nav) return calGo(POP.y, POP.m + +b.dataset.nav);
+  if (b.dataset.nav) return calGo(POP.y, POP.m + +b.dataset.nav, null, +b.dataset.nav);
   if (b.dataset.d) return calDia(b.dataset.d);
   if (b.matches('[data-hoy]')) return calDia(isoOf(new Date()));
   if (b.matches('[data-borrar]')) { POP.sel = ''; POP.hora = ''; calSave(); return closePop(true); }
-  if (b.matches('[data-vh]')) { POP.vista = 'hora'; return calRedraw(); }
-  if (b.matches('[data-vd]')) { POP.vista = 'dia'; return calRedraw(); }
-  if (b.dataset.hh) { POP.hora = b.dataset.hh + ':' + (POP.hora ? POP.hora.slice(3) : POP.mmP || '00'); POP.mmP = ''; calSave(); return calRedraw(); }
-  if (b.dataset.mm) {
-    if (!POP.hora) { POP.mmP = b.dataset.mm; return calRedraw(); }   // falta la hora: la espera
-    POP.hora = POP.hora.slice(0, 3) + b.dataset.mm; calSave(); return closePop(true);
+  if (b.matches('[data-sw]')) return horaOn(!POP.hora);
+  if (b.dataset.wi !== undefined) {               // tocar un número de la rueda lo lleva al centro
+    const c = b.closest('.whl__col');
+    if (!POP.hora) { horaOn(true); }
+    return whlIr(c, +b.dataset.wi, true);
   }
-  if (b.matches('[data-sinh]')) { POP.hora = ''; calSave(); return closePop(true); }
   if (b.matches('[data-listo]')) return closePop(true);
 }
 function popKey(ev){
   if (!POP) return;
   if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
   if (ev.key === 'Tab') {
-    const f = [...POP.el.querySelectorAll('button:not([tabindex="-1"])')];
+    const f = [...POP.el.querySelectorAll('button:not([tabindex="-1"]), [data-col]:not([tabindex="-1"])')].filter(x => getComputedStyle(x).visibility !== 'hidden');
     if (!POP.el.contains(ev.target) || !f.length) { closePop(); return; }
     ev.preventDefault(); f[(f.indexOf(document.activeElement) + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus(); return;
   }
@@ -1011,12 +1093,19 @@ function popKey(ev){
     if (j !== undefined) { ev.preventDefault(); os[Math.max(0, Math.min(os.length - 1, j))].focus(); }
     return;
   }
+  const col = ev.target.closest && ev.target.closest('.whl__col');
+  if (col) {
+    const s = {ArrowDown: 1, ArrowUp: -1, PageDown: 4, PageUp: -4}[ev.key];
+    if (s) { ev.preventDefault(); whlPaso(col, s); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); closePop(true); }
+    return;
+  }
   const d = ev.target.dataset.d && parseISO(ev.target.dataset.d); if (!d) return;
   const mov = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7}[ev.key];
   if (mov) { ev.preventDefault(); d.setDate(d.getDate() + mov); }
   else if (ev.key === 'PageUp' || ev.key === 'PageDown') { ev.preventDefault(); d.setMonth(d.getMonth() + (ev.key === 'PageUp' ? -1 : 1)); }
   else return;
-  calGo(d.getFullYear(), d.getMonth(), isoOf(d));
+  calGo(d.getFullYear(), d.getMonth(), isoOf(d), d.getMonth() === POP.m ? 0 : (d < new Date(POP.y, POP.m, 1) ? -1 : 1));
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-dd], [data-cal], [data-cal-txt]');
