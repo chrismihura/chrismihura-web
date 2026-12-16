@@ -192,7 +192,7 @@ function tomaToText(g, t, L){
   if (p) {
     const d = planoTxt(p);
     const cam = [d.sop, d.mov, d.ang].filter(Boolean).map((x, i) => i ? x.toLowerCase() : x).join(', ');
-    v = `Plano ${L.get(p.id)} · ${(ENCm[p.enc] || {}).n || 'Sin encuadre'}${cam ? ' · ' + cam : ''}${p.det ? ' · ' + p.det : ''}:${v ? ' ' + v : ''}`;
+    v = `${planoLinea(nombresPlanos(g).get(p.id) || 'Sin encuadre')}${cam ? ' · ' + cam : ''}${p.det ? ' · ' + p.det : ''}:${v ? ' ' + v : ''}`;
   }
   if (v) out.push(v);
   if (String(t.audio || '').trim()) out.push(String(t.audio).trim());
@@ -455,6 +455,29 @@ const escSecs = e => e.tomas.reduce((a, t) => a + tomaSecs(t), 0);
 const totSecs = g => g.escenas.reduce((a, e) => a + escSecs(e), 0);
 const nTomas = g => g.escenas.reduce((a, e) => a + e.tomas.length, 0);
 
+/* Cada plano se llama por su encuadre: "Amplio", "Medio", "Detalle"… Si hay dos con el mismo encuadre,
+   el segundo es "Amplio 2". Las letras quedan solo por dentro (para ordenar y para guiones viejos) */
+function nombresPlanos(g){
+  const L = letters(g), m = new Map(), cnt = {};
+  const ord = [...g.planos].sort((a, b) => (L.get(a.id) || '').length - (L.get(b.id) || '').length || (L.get(a.id) || '').localeCompare(L.get(b.id) || ''));
+  ord.forEach(p => { const b = (ENCm[p.enc] || {}).s || 'Sin encuadre'; cnt[b] = (cnt[b] || 0) + 1; m.set(p.id, cnt[b] > 1 ? `${b} ${cnt[b]}` : b); });
+  return m;
+}
+let NOMP = new Map();
+const pNom = p => NOMP.get(p.id) || (ENCm[p.enc] || {}).s || 'Sin encuadre';
+// Cómo se escribe en el borrador: "Plano amplio 2 · trípode, fija · Los dos en el banco: …"
+const planoLinea = n => /^(plano|primer plano)/i.test(n) ? n : 'Plano ' + n.charAt(0).toLowerCase() + n.slice(1);
+function planoDeLinea(line, NP, byLetter){
+  let m = line.match(/^plano\s+([A-Z]{1,2})\b[^:]*:\s*(.*)$/);
+  if (m && byLetter && byLetter.has(m[1])) return {id: byLetter.get(m[1]), rest: m[2]};
+  const k = kNom(line);
+  for (const [id, n] of [...NP].sort((a, b) => b[1].length - a[1].length)) {
+    const lab = kNom(planoLinea(n)); if (!k.startsWith(lab)) continue;
+    m = line.slice(lab.length).match(/^(?:\s*·[^:\n]*)?\s*:\s*(.*)$/);
+    if (m) return {id, rest: m[1]};
+  }
+  return null;
+}
 function letters(g){
   const m = new Map(); let i = 0;
   const L = n => { let s = ''; n++; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -507,7 +530,7 @@ function conPj(html){
   if (!CAST_RE || !html) return html;
   return html.split(/(<[^>]+>)/).map(part => part.startsWith('<') ? part : part.replace(CAST_RE, m => `<b class="pj" style="--c:${spkC(m)}">${m}</b>`)).join('');
 }
-function prep(g){ LET = letters(g); SPK = speakers(g); CAST_RE = castRe(); }
+function prep(g){ LET = letters(g); NOMP = nombresPlanos(g); SPK = speakers(g); CAST_RE = castRe(); }
 function pruneUnused(g){
   const used = new Set(); g.escenas.forEach(e => e.tomas.forEach(t => t.plano && used.add(t.plano)));
   const before = g.planos.length; g.planos = g.planos.filter(p => used.has(p.id));
@@ -675,7 +698,7 @@ const KW = {
 };
 const pick = (list, s) => { for (const [re, v] of list) if (re.test(s)) return v; return ''; };
 function organizeLocal(g, list){
-  const byLetter = new Map([...letters(g)].map(([id, l]) => [l, id]));
+  const byLetter = new Map([...letters(g)].map(([id, l]) => [l, id])), NP = nombresPlanos(g);
   const res = {escenas: [], planos: [], necesitamos: {personas: [], lugares: [], objetos: [], vestuario: []}};
   const keyId = new Map(); let n = 0;
   for (const e of list) {
@@ -688,8 +711,8 @@ function organizeLocal(g, list){
       if (!line) { close(); continue; }
       let m = line.match(/^transici[oó]n\s*:\s*(.+)$/i);
       if (m) { open(); c.trans = pick(KW.trans, m[1]) || 'corte'; continue; }
-      m = line.match(/^plano\s+([A-Z]{1,2})\b[^:]*:\s*(.*)$/);
-      if (m && byLetter.has(m[1])) { close(); open(); c.plano = byLetter.get(m[1]); if (m[2]) c.video.push(m[2]); continue; }
+      const pl = planoDeLinea(line, NP, byLetter);
+      if (pl) { close(); open(); c.plano = pl.id; if (pl.rest) c.video.push(pl.rest); continue; }
       const k = parseLine(line).k;
       if (k === 'dlg' || k === 'vo' || k === 'q' || k === 'tag') { open(); c.audio.push(line); continue; }
       const tr = pick(KW.trans, line);
@@ -743,7 +766,8 @@ function getModels(){
 }
 function promptFor(g, list){
   const L = letters(g);
-  const planos = g.planos.map(p => ({id: p.id, letra: L.get(p.id), enc: p.enc, sop: p.sop, mov: p.mov, ang: p.ang, det: p.det, lugar: p.lugar}));
+  const NP = nombresPlanos(g);
+  const planos = g.planos.map(p => ({id: p.id, nombre: planoLinea(NP.get(p.id)), letra: L.get(p.id), enc: p.enc, sop: p.sop, mov: p.mov, ang: p.ang, det: p.det, lugar: p.lugar}));
   const nec = NEC.map(n => `${n.n}: ${g.necesitamos[n.id].map(it => it.t).filter(Boolean).join('; ') || '—'}`).join('\n');
   const escenas = list.map(e => `### Escena clave "${e.id}"${e.titulo ? ` — título que le puso el autor: ${e.titulo}` : ' — sin título'}${e.lugar ? ` — lugar: ${e.lugar}` : ''}\n${e.borrador.trim()}`).join('\n\n');
   return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, rápido y sin formato. Tu trabajo: entender la historia y ordenar ese borrador en un guion técnico de tomas, listo para grabar, sin cambiar sus ideas.
@@ -769,7 +793,7 @@ Reglas:
    - Si el borrador o el TÍTULO de la escena dicen cómo va la cámara (ej.: "cámara fija, plano amplio del banco"), ese es el plano de esas tomas.
    - Si no lo dicen, elegí lo que haría un director para contar esa toma: una charla entre varios, un plano que los muestre a todos; una reacción o un momento fuerte, uno más cerrado; un objeto que importa, un detalle; un lugar o mucha gente, un plano general.
    - Si varias tomas se graban desde la misma posición (por ejemplo, toda la charla en amplio), usan el MISMO plano. No crees planos de más.
-   - Si una línea dice "Plano A" (u otra letra), usá el plano existente con esa letra. Reusá los planos que ya existen cuando corresponda (con su "id"). Para planos nuevos, usá ids "n1", "n2", etc., y listalos en "planos".
+   - Si una línea empieza con el nombre de un plano existente (su "nombre", ej.: "Plano amplio 2 · …:") o dice "Plano A" (su "letra"), usá ese plano existente. Reusá los planos que ya existen cuando corresponda (con su "id"). Para planos nuevos, usá ids "n1", "n2", etc., y listalos en "planos".
 8. Valores permitidos:
    - enc (encuadre): gpg (gran plano general), pg (plano amplio), pm (plano medio), pp (primer plano), ppp (muy cerrado), det (detalle), sh (sobre hombro), pov (subjetiva), arch (material de archivo ya grabado), graf (gráfica, logo o texto armado en edición).
    - sop (cámara): tripode, mano, gimbal, slider, dron. Vacío si enc es arch o graf.
@@ -812,7 +836,7 @@ function camEscena(e){
   for (const l of String(e.borrador || '').split('\n')) {
     const k = parseLine(l).k;
     if (k === 'dlg' || k === 'vo' || k === 'q') break;
-    if (camara(l) && !/^plano\s+[A-Z]{1,2}\b/.test(l.trim())) return l;
+    if (camara(l) && !/^plano\s+[A-Z]{1,2}\b/.test(l.trim()) && !/^(plano|primer plano)\b[^:\n]*·[^:\n]*:/i.test(l.trim())) return l;
   }
   return '';
 }
@@ -1033,8 +1057,8 @@ function chip(g, t, o = {}){
   const d = planoTxt(p);
   const l2 = [d.sop, d.mov].filter(Boolean).join(SEP) || d.nota;
   return `<span class="chip" style="--pc:${okColor(p.color)}">`
-    + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let">${LET.get(p.id) || ''}</b></span>`
-    + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span>${p.det && inl(p.det, o.int) ? `<span class="chip__det">${inl(p.det, o.int)}</span>` : ''}</span>`;
+    + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let"></b></span>`
+    + `<span class="chip__txt"><b>${esc(pNom(p))}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span>${p.det && inl(p.det, o.int) ? `<span class="chip__det">${inl(p.det, o.int)}</span>` : ''}</span>`;
 }
 /* ================= Controles propios: menú desplegable y calendario =================
    El <select> o <input type="date"> de siempre queda escondido (guarda el valor y avisa los cambios
@@ -1505,7 +1529,7 @@ function escenaRead(g, e, i, o){
 /* ---- Guion para el cliente ----
    La escena contada como un cuento: qué pasa y qué se dice, en orden. Sin planos, cámaras, letras
    ni segundos (eso queda en el guion del equipo). */
-const sinPlano = s => String(s || '').replace(/^\s*plano\s+[A-Z]{1,2}\b[^:\n]*:\s*/i, '');
+const sinPlano = s => String(s || '').replace(/^\s*plano\s+[A-Z]{1,2}\b[^:\n]*:\s*/, '').replace(/^\s*(plano|primer plano)\b[^:\n]*·[^:\n]*:\s*/i, '');
 function pasosCli(e){
   if (e.tomas.length) return e.tomas.map(vaDe);
   // Escena que todavía no se organizó: sale de lo que escribiste
@@ -1561,93 +1585,48 @@ function vGuion(g){
   return `<article class="doc doc--read">${bar}${vacio || cli ? '' : timelineHTML(g)}${readHTML(g, {int: !cli, edit: !cli, cli})}</article>`;
 }
 
-/* ---- Plan de rodaje ---- */
-const RANK = {gpg: 0, pg: 1, pm: 2, sh: 3, pp: 4, pov: 5, ppp: 6, det: 7};
-function rodGroups(g){
-  const order = [], map = new Map();
-  g.escenas.forEach((e, ei) => e.tomas.forEach((t, ti) => {
-    const p = byId(g.planos, t.plano), key = p ? p.id : '__none';
-    if (!map.has(key)) { const own = p && p.lugar && p.lugar.trim(); const x = {p, lugar: own || e.lugar.trim(), own, e0: e, apar: new Map()}; map.set(key, x); order.push(x); }
-    const x = map.get(key);
-    if (!x.apar.has(e.id)) x.apar.set(e.id, {e, ei, tis: []});
-    x.apar.get(e.id).tis.push(ti);
-  }));
-  const groups = [], gm = new Map();
-  order.filter(x => x.p && !NO_SE_GRABA.includes(x.p.enc)).forEach(x => {
-    const k = (x.lugar || 'Lugar sin definir').toLowerCase();
-    if (!gm.has(k)) {
-      const sub = x.own ? '' : [IE[x.e0.ie], DN[x.e0.dn] && (IE[x.e0.ie] ? DN[x.e0.dn].toLowerCase() : DN[x.e0.dn])].filter(Boolean).join(', ');
-      const gr = {lugar: x.lugar || 'Lugar sin definir', sub, items: []}; gm.set(k, gr); groups.push(gr);
-    }
-    gm.get(k).items.push(x);
-  });
-  // En cada lugar: primero el plano más abierto (el que muestra toda la acción), después los más
-  // cerrados y al final los detalles. Entre iguales, el que tiene más tomas y después el que aparece antes.
-  const nT = x => [...x.apar.values()].reduce((a, pt) => a + pt.tis.length, 0);
-  groups.forEach(gr => gr.items.sort((a, b) => (RANK[a.p.enc] ?? 3) - (RANK[b.p.enc] ?? 3) || nT(b) - nT(a) || order.indexOf(a) - order.indexOf(b)));
-  const edit = order.filter(x => x.p && NO_SE_GRABA.includes(x.p.enc));
-  if (edit.length) groups.push({lugar: 'No se graba', sub: 'Archivo y gráficas: se resuelven en edición.', items: edit, edit: true});
-  const none = order.find(x => !x.p);
-  if (none) groups.push({lugar: 'Tomas sin plano', sub: 'Todavía no tienen plano elegido.', items: [none], none: true});
-  return groups;
-}
+/* ---- Plan de rodaje ----
+   Como una lista de planos de rodaje: escena por escena y toma por toma, en el mismo orden del guion.
+   En cada toma: con qué plano, cómo va la cámara, qué pasa y qué dicen. Nada más. */
 const EDIT_ROD = () => !S.visor;
 const lapiz = (act, attrs, label) => EDIT_ROD() ? `<button class="tbtn rod__ed" data-act="${act}" ${attrs} aria-label="${label}" title="${label}">${ico(UI.edit)}</button>` : '';
-function rodPart(g, x, pt){
-  const e = {tomas: pt.e.tomas.map(t => Object.assign({}, t, vaDe(t))), titulo: pt.e.titulo};
-  const enEsc = new Set(e.tomas.map(t => t.plano).filter(Boolean));
-  const talks = t => String(t.audio || '').split('\n').some(l => { const k = parseLine(l).k; return k === 'dlg' || k === 'q'; });
-  const hasDlg = pt.tis.some(ti => talks(e.tomas[ti]));
-  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}<span class="rp__tn">${pt.tis.length === 1 ? 'Toma' : 'Tomas'} ${pt.tis.map(ti => `${pt.ei + 1}.${ti + 1}`).join(', ')}</span>${lapiz('esc-edit', `data-esc="${pt.e.id}"`, 'Editar la escena: nombre, lugar, interior o exterior')}</div>`;
-  if (x.p && hasDlg && enEsc.size > 1) {
-    return `<div class="rp__esc">${head}<p class="rp__tip">Grabá la conversación <b>completa</b> en este plano, de principio a fin. En edición se usan las partes marcadas.</p>
-      <div class="rp__script">${e.tomas.map(t => {
-        const use = t.plano === x.p.id;
-        const a = fmtAudio(t.audio, {int: true});
-        const v = use && t.video ? `<div class="rp__v">${fmtVideo(t.video, {int: true})}</div>` : '';
-        return a || v ? `<div class="rp__line ${use ? 'use' : 'skip'}">${a}${v}</div>` : '';
-      }).join('')}</div></div>`;
-  }
+const seGraba = p => !!p && !NO_SE_GRABA.includes(p.enc);
+function rodToma(g, e, ei, t, ti, ck){
+  const p = byId(g.planos, t.plano), d = p ? planoTxt(p) : null, graba = seGraba(p);
+  const tv = Object.assign({}, t, vaDe(t));
+  const cam = graba ? [d.sop, d.mov, d.ang].filter(Boolean).join(SEP) : '';
+  const donde = graba && p.lugar && p.lugar.trim() && normTxt(p.lugar) !== normTxt(e.lugar) ? p.lugar.trim() : '';
+  const v = fmtVideo(tv.video, {int: true}), a = fmtAudio(tv.audio, {int: true});
+  const on = graba && ck['t:' + t.id];
   const tg = EDIT_ROD() ? 'button' : 'div';
-  return `<div class="rp__esc">${head}${pt.tis.map(ti => {
-    const t = e.tomas[ti];
-    const v = fmtVideo(t.video, {int: true}), a = fmtAudio(t.audio, {int: true});
-    return `<${tg} class="rp__toma"${EDIT_ROD() ? ` data-act="toma-edit" data-esc="${pt.e.id}" data-toma="${t.id}" title="Tocá para cambiar esta toma"` : ''}>${v ? `<div class="rp__v">${v}</div>` : ''}${a ? `<div class="rp__a">${a}</div>` : ''}${!v && !a ? '<div class="rp__v dash">Sin descripción todavía.</div>' : ''}</${tg}>`;
-  }).join('')}</div>`;
+  return `<div class="rt${on ? ' done' : ''}" style="--pc:${p ? okColor(p.color) : 'var(--ink3)'}">
+    <div class="rt__top"><span class="rt__n">Toma ${ei + 1}.${ti + 1}</span>${graba ? `<label class="rt__ck"><input class="cbx" type="checkbox" data-rod="t:${t.id}" ${on ? 'checked' : ''}><span>Grabada</span></label>` : p ? '<span class="rt__no">No se graba</span>' : ''}</div>
+    <${tg} class="rt__in"${EDIT_ROD() ? ` data-act="toma-edit" data-esc="${e.id}" data-toma="${t.id}" title="Tocá para cambiar esta toma"` : ''}>
+      <div class="rt__pl"><span class="rt__fr">${frameSVG(p ? p.enc : '', g.formato)}</span>
+        <div class="rt__pt"><b>${p ? esc(pNom(p)) : 'Sin plano'}</b>${cam ? `<span>${esc(cam)}</span>` : ''}${p && !graba ? `<span>${p.enc === 'arch' ? 'Material que ya existe' : 'Se arma en edición'}</span>` : ''}${!p ? '<span>Tocá para elegirlo</span>' : ''}${p && p.det ? `<em>${inl(p.det, true)}</em>` : ''}${donde ? `<small>Se graba en: ${esc(donde)}</small>` : ''}</div></div>
+      <div class="rt__body">${v ? `<div class="rt__v">${v}</div>` : ''}${a ? `<div class="rt__a">${a}</div>` : ''}${!v && !a ? '<div class="rt__v dash">Sin descripción todavía.</div>' : ''}</div>
+    </${tg}>
+  </div>`;
 }
-function rodCard(g, x, ck, grp, paso){
-  const p = x.p, L = p ? LET.get(p.id) : '';
-  const d = p ? planoTxt(p) : null;
-  const on = p && ck['p:' + p.id];
-  const parts = [...x.apar.values()];
-  const what = p ? [d.sop, d.mov, d.ang].filter(Boolean).join(SEP) || d.nota : '';
-  const pt0 = parts[0], t0 = pt0 && pt0.e.tomas[pt0.tis[0]];
-  const edP = t0 ? lapiz('toma-edit', `data-esc="${pt0.e.id}" data-toma="${t0.id}"`, p ? 'Editar el plano' : 'Elegir el plano') : '';
-  return `<article class="rp ${on ? 'done' : ''}${grp.edit ? ' rp--edit' : ''}" style="--pc:${p ? okColor(p.color) : 'var(--ink3)'}">
-    <header class="rp__head">
-      <span class="rp__frame">${frameSVG(p ? p.enc : '', g.formato)}${p ? `<b>${L}</b>` : ''}</span>
-      <div class="rp__what">${paso ? `<span class="rp__paso">${paso === 1 ? 'Grabás primero' : `Paso ${paso}`}</span>` : ''}<b>${p ? `Plano ${L} · ${esc(d.enc)}` : 'Sin plano elegido'}</b>${what ? `<span>${esc(what)}</span>` : ''}${p && p.det ? `<em>${inl(p.det, true)}</em>` : ''}
-        <small>${parts.length === 1 ? 'Escena' : 'Escenas'} ${parts.map(pt => pt.ei + 1).join(', ')}</small></div>
-      ${edP}
-    </header>
-    ${parts.map(pt => rodPart(g, x, pt)).join('')}
-    ${p ? `<label class="rp__check"><input class="cbx" type="checkbox" data-rod="p:${p.id}" ${on ? 'checked' : ''}><span>${on ? (grp.edit ? 'Listo' : 'Grabado') : (grp.edit ? 'Marcar como listo' : 'Marcar como grabado')}</span></label>` : ''}
-  </article>`;
+function rodEsc(g, e, ei, ck){
+  const w = lugarOf(e);
+  return `<section class="rs" id="rod-${e.id}">
+    <header class="rs__head"><div class="rs__t"><span class="lbl">Escena ${ei + 1}</span><h3>${esc(e.titulo) || `Escena ${ei + 1}`}</h3>${w ? `<span class="rs__w">${esc(w)}</span>` : ''}</div>${lapiz('esc-edit', `data-esc="${e.id}"`, 'Editar la escena: nombre, lugar, interior o exterior')}</header>
+    ${e.tomas.length ? e.tomas.map((t, ti) => rodToma(g, e, ei, t, ti, ck)).join('') : '<p class="rs__vacia">Esta escena todavía no está organizada.</p>'}
+  </section>`;
 }
 function rodajeHTML(g){
   const ck = checks(g.id);
-  const groups = rodGroups(g);
-  const all = groups.filter(gr => !gr.none).flatMap(gr => gr.items);
-  const done = all.filter(x => ck['p:' + x.p.id]).length;
+  const all = g.escenas.flatMap(e => e.tomas).filter(t => seGraba(byId(g.planos, t.plano)));
+  const done = all.filter(t => ck['t:' + t.id]).length;
   const nec = NEC.flatMap(n => g.necesitamos[n.id].filter(it => it.t.trim()).map(it => ({n, it})));
-  let paso = 0;
   return `<div class="rod">
     <header class="rod__head"><span class="lbl">Plan de rodaje${g.fecha || okHora(g.hora) ? ' · ' + esc(diaHora(g.fecha, g.hora)) : ''}</span><h2 class="h2">${titleMix(g.titulo)}</h2>
-      ${all.length ? `<div class="rod__prog"><div class="rod__bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><span>${done} de ${all.length} planos</span></div>` : ''}
-      <p class="rod__intro">Ordenado para grabar: por lugar y, en cada lugar, del plano más abierto al más cerrado, con los detalles al final. Grabás todo lo de un plano antes de mover la cámara. Las letras son las mismas del guion.${EDIT_ROD() ? ' Si algo quedó mal, tocá el lápiz o la toma para corregirlo.' : ''}</p>
+      ${all.length ? `<div class="rod__prog"><div class="rod__bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><span>${done} de ${all.length} tomas grabadas</span></div>` : ''}
+      <p class="rod__intro">Escena por escena, en el orden del guion. En cada toma: el plano, cómo va la cámara, qué pasa y qué dicen.${EDIT_ROD() ? ' Tocá una toma para corregirla.' : ''}</p>
     </header>
     ${nec.length ? `<section class="rod__nec"><h3 class="rod__h3">Antes de arrancar</h3><ul class="chk">${nec.map(({n, it}) => `<li><label><input class="cbx" type="checkbox" data-rod="n:${it.id}" ${ck['n:' + it.id] ? 'checked' : ''}><span><small>${n.n}</small>${inl(it.t, true)}</span></label></li>`).join('')}</ul></section>` : ''}
-    ${groups.length ? groups.map(gr => `<section><div class="rod__lugar"><span class="lbl">${gr.edit || gr.none ? 'Aparte' : 'Lugar'}</span><div class="rod__lt"><h3>${esc(gr.lugar)}</h3>${gr.edit || gr.none ? '' : lapiz('lug-edit', `data-lug="${esc(gr.lugar)}"`, 'Cambiar este lugar')}</div>${gr.sub ? `<p>${esc(gr.sub)}</p>` : ''}</div>${gr.items.map(x => rodCard(g, x, ck, gr, gr.edit || gr.none ? 0 : ++paso)).join('')}</section>`).join('')
+    ${g.escenas.some(e => e.tomas.length) ? g.escenas.map((e, ei) => rodEsc(g, e, ei, ck)).join('')
       : '<p class="empty">Todavía no hay tomas. Cuando organices el guion, el plan de rodaje se arma solo.</p>'}
   </div>`;
 }
@@ -1976,6 +1955,7 @@ function usosTxt(us, ei0){
   return [...porEsc].map(([ei, ts]) => `${ts.length > 1 ? 'tomas' : 'toma'} ${y(ts)}${ei === ei0 ? '' : ` de la escena ${ei + 1}`}`).join(' · ');
 }
 function planoPicker(g, t){
+  NOMP = nombresPlanos(g);
   const p = byId(g.planos, t.plano);
   const sorted = [...g.planos].sort((a, b) => (LET.get(a.id) || '').localeCompare(LET.get(b.id) || '', 'es', {numeric: true}));
   const L = p ? LET.get(p.id) : '';
@@ -1988,10 +1968,10 @@ function planoPicker(g, t){
   if (p) {
     const d = planoTxt(p), us = usosDe(g, p.id).filter(u => g.escenas[u.ei].tomas[u.ti] !== t);
     actual = `<div class="pk__cur" style="--pc:${okColor(p.color)}">
-      <span class="pk__fr">${frameSVG(p.enc, g.formato)}<b>${L}</b></span>
+      <span class="pk__fr">${frameSVG(p.enc, g.formato)}<b></b></span>
       <div class="pk__ct">
-        <span class="pk__k">Esta toma se graba con el</span>
-        <b class="pk__n">Plano ${L} <i>· ${esc((ENCm[p.enc] || {}).n || 'Sin encuadre')}</i></b>
+        <span class="pk__k">Esta toma se graba con el plano</span>
+        <b class="pk__n">${esc(pNom(p))}</b>
         ${linea(p) ? `<span class="pk__l">${esc(linea(p))}</span>` : ''}
         ${p.det ? `<span class="pk__d">${inl(p.det, true)}</span>` : ''}
         <span class="pk__u">${us.length ? 'También en ' + esc(usosTxt(us, g.escenas.findIndex(e => e.tomas.includes(t)))) : 'Solo en esta toma'}</span>
@@ -2005,7 +1985,7 @@ function planoPicker(g, t){
     </div>`;
   }
   const editor = p && abierto ? `<div class="pk__edit" style="--pc:${okColor(p.color)}">
-      ${usosDe(g, p.id).length > 1 ? `<p class="pk__warn">El plano ${L} se usa en ${usosDe(g, p.id).length} tomas: si lo cambiás, cambia en todas.</p>` : ''}
+      ${usosDe(g, p.id).length > 1 ? `<p class="pk__warn">El plano ${esc(pNom(p))} se usa en ${usosDe(g, p.id).length} tomas: si lo cambiás, cambia en todas.</p>` : ''}
       <div class="pk__row"><span class="lbl">Encuadre</span><div class="pk__enc">${ENC.map(x => `<button class="pk__opt pk__opt--enc ${p.enc === x.id ? 'on' : ''}" data-act="pk-set" data-k="enc" data-v="${x.id}">${frameSVG(x.id, g.formato)}<span>${esc(x.n)}</span></button>`).join('')}</div></div>
       ${graba ? `<div class="pk__row"><span class="lbl">Cámara</span>${opt('sop', SOP, true)}</div>
       <div class="pk__row"><span class="lbl">Movimiento</span>${opt('mov', MOV)}</div>
@@ -2016,13 +1996,13 @@ function planoPicker(g, t){
     </div>` : '';
   return `<div class="pk">
     <div class="pk__top"><span class="lbl">Plano de cámara</span>
-      <p class="pk__hint">Cada letra es una posición de cámara. Si otra toma se graba desde el mismo lugar, elegí su letra: en el rodaje se graban juntas.</p></div>
+      <p class="pk__hint">Cada plano es una posición de cámara. Si otra toma se graba desde el mismo lugar, elegí ese mismo plano: en el rodaje se graban juntas.</p></div>
     ${actual}${editor}
     <div class="pk__lista">
       <span class="pk__lh">${p ? (otros.length ? 'Cambiar por otro plano' : 'Otro plano') : (otros.length ? 'Elegí un plano' : 'Todavía no hay planos')}</span>
       ${otros.map(x => `<button class="pk__p" data-act="pk-use" data-plano="${x.id}" style="--pc:${okColor(x.color)}">
-        <span class="pk__fr pk__fr--s">${frameSVG(x.enc, g.formato)}<b>${LET.get(x.id)}</b></span>
-        <span class="pk__pt"><b>Plano ${LET.get(x.id)} <i>· ${esc((ENCm[x.enc] || {}).s || 'Sin encuadre')}</i></b>${x.det ? `<small>${esc(x.det)}</small>` : linea(x) ? `<small>${esc(linea(x))}</small>` : ''}</span>
+        <span class="pk__fr pk__fr--s">${frameSVG(x.enc, g.formato)}<b></b></span>
+        <span class="pk__pt"><b>${esc(pNom(x))}</b>${x.det ? `<small>${esc(x.det)}</small>` : linea(x) ? `<small>${esc(linea(x))}</small>` : ''}</span>
         <span class="pk__pu">${(n => n === 1 ? '1 toma' : `${n} tomas`)(usosDe(g, x.id).length)}</span>
       </button>`).join('')}
       <button class="pk__p pk__p--new" data-act="pk-new"><span class="pk__fr pk__fr--s pk__fr--new">${ico(UI.plus)}</span><span class="pk__pt"><b>Plano nuevo</b><small>Otra posición de cámara</small></span></button>
