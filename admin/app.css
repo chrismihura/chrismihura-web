@@ -384,7 +384,8 @@ body.paper .trans span{border-color:rgba(122,93,0,.4)}
 .rod__lugar p{margin:2px 0 0;font-size:12.5px;color:var(--ink3)}
 .rp{border:1px solid var(--line2);border-radius:22px;padding:18px 20px;margin:14px 0;background:var(--card);transition:opacity .3s}
 .rp.done{opacity:.5}
-.rp__head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.rp__head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center}
+.rp__head .rod__ed{align-self:start}
 .rp__frame{position:relative;width:46px;color:var(--pc)}
 .fmt-h .rp__frame{width:70px}
 .rp__frame b{position:absolute;top:-9px;left:-9px;width:28px;height:28px;border-radius:50%;background:var(--pc);color:#0b0a07;font-family:var(--grot);font-weight:800;font-size:14px;display:grid;place-items:center;box-shadow:0 0 0 3px var(--ground)}
@@ -407,6 +408,13 @@ body.paper .rp__tip{background:rgba(255,214,0,.3)}
 .rp__v{font-family:var(--sans);font-size:13px;line-height:1.55;color:var(--ink2)}
 .rp__line .rp__v{margin-top:5px}
 .rp__toma{display:grid;gap:6px;padding:8px 0 8px 14px;border-left:2px solid var(--pc)}
+/* En tu panel cada toma del rodaje se toca para corregirla */
+button.rp__toma{width:100%;text-align:left;font:inherit;color:inherit;border-radius:0 12px 12px 0;padding-right:10px;transition:background .15s}
+button.rp__toma:hover{background:var(--card2)}
+.rod__lt{display:flex;align-items:center;gap:6px}
+.rod__ed{width:32px;height:32px}
+.rod__ed svg{width:16px;height:16px}
+.rp__eh .rod__ed{margin:-6px -6px -6px 0}
 .rp__toma+.rp__toma{margin-top:8px}
 .rp__a{font-family:var(--serif);font-size:17.5px;line-height:1.45}
 .rp--edit{border-style:dashed}

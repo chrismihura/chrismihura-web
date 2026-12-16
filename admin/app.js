@@ -733,7 +733,7 @@ Reglas:
 10. "seg": cuántos segundos dura la toma ya editada. Calculá el habla a unas 2,5 palabras por segundo y sumá las pausas: medio segundo entre una línea y otra, y más si hay un silencio, una mirada o una reacción. Sin diálogo, calculá la acción: levantarse o sacar algo, 2 a 3 s; un detalle, 2 s; varias imágenes de un lugar o de gente, 4 a 6 s. Número con hasta un decimal.
 11. Escena: devolvé la misma "clave".
    - "titulo": si la escena ya tiene un título, devolvelo igual, solo con la ortografía corregida. Si no tiene, o si el título en realidad describe la cámara (ej.: "Cámara fija, plano amplio del banco"), devolvé un nombre corto de 2 a 5 palabras que diga qué pasa o dónde (ej.: "El banco de la plaza").
-   - "lugar": dónde se graba, deducido de lo que cuenta el guion (ej.: si charlan sentados en un banco de plaza, "Plaza, banco"). Dejalo vacío solo si no hay ninguna pista.
+   - "lugar": dónde se graba, deducido de lo que cuenta el guion (ej.: si charlan sentados en un banco de plaza, "Plaza, banco"). Nunca pongas solo "Interior" o "Exterior": eso va en "ie". Si la escena sigue a la anterior o no dice dónde pasa, es el mismo lugar que la escena anterior. Dejalo vacío solo si no hay ninguna pista.
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
 12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
@@ -880,6 +880,19 @@ function mismoLugar(a, b){
   const A = palabras(a), B = palabras(b), [c, l] = A.length <= B.length ? [A, B] : [B, A];
   return !!c.length && c.every(w => l.some(x => x.startsWith(w) || w.startsWith(x)));
 }
+// "Interior", "Exterior", "De día"… no dicen dónde se graba
+const SOLO_IE = /^(interior|exterior|int|ext|adentro|afuera|dia|de dia|noche|de noche|interior de dia|exterior de dia|interior de noche|exterior de noche)$/;
+const lugarVacio = l => !normTxt(l) || SOLO_IE.test(normTxt(l));
+// Una escena que no dice dónde pasa sigue en el lugar de la anterior (como en un guion de cine)
+function seguirLugar(g, list){
+  let prev = null;
+  g.escenas.forEach(e => {
+    if (list.includes(e) && lugarVacio(e.lugar) && prev && !lugarVacio(prev.lugar)) {
+      e.lugar = prev.lugar; e.ie = prev.ie || e.ie; e.dn = prev.dn || e.dn;
+    }
+    prev = e;
+  });
+}
 function lugaresDe(g, list){
   const L = g.necesitamos.lugares;
   list.forEach(e => {
@@ -937,6 +950,7 @@ async function organizar(todo){
   const resto = list.filter(e => !done.has(e.id));
   if (resto.length) applyOrg(g, resto, {escenas: local.escenas.filter(x => resto.some(e => e.id === x.clave)), planos: local.planos, necesitamos: {}});
   personasDe(g).forEach(nm => g.necesitamos.personas.push({id: uid(), t: nm}));
+  seguirLugar(g, list);
   lugaresDe(g, list);
   pruneUnused(g); touch(g);
   ORG = null; closeBusy();
@@ -1528,12 +1542,14 @@ function rodGroups(g){
   if (none) groups.push({lugar: 'Tomas sin plano', sub: 'Todavía no tienen plano elegido.', items: [none], none: true});
   return groups;
 }
+const EDIT_ROD = () => !S.visor;
+const lapiz = (act, attrs, label) => EDIT_ROD() ? `<button class="tbtn rod__ed" data-act="${act}" ${attrs} aria-label="${label}" title="${label}">${ico(UI.edit)}</button>` : '';
 function rodPart(g, x, pt){
   const e = {tomas: pt.e.tomas.map(t => Object.assign({}, t, vaDe(t))), titulo: pt.e.titulo};
   const enEsc = new Set(e.tomas.map(t => t.plano).filter(Boolean));
   const talks = t => String(t.audio || '').split('\n').some(l => { const k = parseLine(l).k; return k === 'dlg' || k === 'q'; });
   const hasDlg = pt.tis.some(ti => talks(e.tomas[ti]));
-  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}<span class="rp__tn">${pt.tis.length === 1 ? 'Toma' : 'Tomas'} ${pt.tis.map(ti => `${pt.ei + 1}.${ti + 1}`).join(', ')}</span></div>`;
+  const head = `<div class="rp__eh"><span class="lbl">Escena ${pt.ei + 1}</span>${e.titulo ? `<span class="t">${esc(e.titulo)}</span>` : ''}<span class="rp__tn">${pt.tis.length === 1 ? 'Toma' : 'Tomas'} ${pt.tis.map(ti => `${pt.ei + 1}.${ti + 1}`).join(', ')}</span>${lapiz('esc-edit', `data-esc="${pt.e.id}"`, 'Editar la escena: nombre, lugar, interior o exterior')}</div>`;
   if (x.p && hasDlg && enEsc.size > 1) {
     return `<div class="rp__esc">${head}<p class="rp__tip">Grabá la conversación <b>completa</b> en este plano, de principio a fin. En edición se usan las partes marcadas.</p>
       <div class="rp__script">${e.tomas.map(t => {
@@ -1543,10 +1559,11 @@ function rodPart(g, x, pt){
         return a || v ? `<div class="rp__line ${use ? 'use' : 'skip'}">${a}${v}</div>` : '';
       }).join('')}</div></div>`;
   }
+  const tg = EDIT_ROD() ? 'button' : 'div';
   return `<div class="rp__esc">${head}${pt.tis.map(ti => {
     const t = e.tomas[ti];
     const v = fmtVideo(t.video, {int: true}), a = fmtAudio(t.audio, {int: true});
-    return `<div class="rp__toma">${v ? `<div class="rp__v">${v}</div>` : ''}${a ? `<div class="rp__a">${a}</div>` : ''}${!v && !a ? '<div class="rp__v dash">Sin descripción todavía.</div>' : ''}</div>`;
+    return `<${tg} class="rp__toma"${EDIT_ROD() ? ` data-act="toma-edit" data-esc="${pt.e.id}" data-toma="${t.id}" title="Tocá para cambiar esta toma"` : ''}>${v ? `<div class="rp__v">${v}</div>` : ''}${a ? `<div class="rp__a">${a}</div>` : ''}${!v && !a ? '<div class="rp__v dash">Sin descripción todavía.</div>' : ''}</${tg}>`;
   }).join('')}</div>`;
 }
 function rodCard(g, x, ck, grp, paso){
@@ -1555,11 +1572,14 @@ function rodCard(g, x, ck, grp, paso){
   const on = p && ck['p:' + p.id];
   const parts = [...x.apar.values()];
   const what = p ? [d.sop, d.mov, d.ang].filter(Boolean).join(SEP) || d.nota : '';
+  const pt0 = parts[0], t0 = pt0 && pt0.e.tomas[pt0.tis[0]];
+  const edP = t0 ? lapiz('toma-edit', `data-esc="${pt0.e.id}" data-toma="${t0.id}"`, p ? 'Editar el plano' : 'Elegir el plano') : '';
   return `<article class="rp ${on ? 'done' : ''}${grp.edit ? ' rp--edit' : ''}" style="--pc:${p ? okColor(p.color) : 'var(--ink3)'}">
     <header class="rp__head">
       <span class="rp__frame">${frameSVG(p ? p.enc : '', g.formato)}${p ? `<b>${L}</b>` : ''}</span>
       <div class="rp__what">${paso ? `<span class="rp__paso">${paso === 1 ? 'Grabás primero' : `Paso ${paso}`}</span>` : ''}<b>${p ? `Plano ${L} · ${esc(d.enc)}` : 'Sin plano elegido'}</b>${what ? `<span>${esc(what)}</span>` : ''}${p && p.det ? `<em>${inl(p.det, true)}</em>` : ''}
         <small>${parts.length === 1 ? 'Escena' : 'Escenas'} ${parts.map(pt => pt.ei + 1).join(', ')}</small></div>
+      ${edP}
     </header>
     ${parts.map(pt => rodPart(g, x, pt)).join('')}
     ${p ? `<label class="rp__check"><input class="cbx" type="checkbox" data-rod="p:${p.id}" ${on ? 'checked' : ''}><span>${on ? (grp.edit ? 'Listo' : 'Grabado') : (grp.edit ? 'Marcar como listo' : 'Marcar como grabado')}</span></label>` : ''}
@@ -1575,10 +1595,10 @@ function rodajeHTML(g){
   return `<div class="rod">
     <header class="rod__head"><span class="lbl">Plan de rodaje${g.fecha || okHora(g.hora) ? ' · ' + esc(diaHora(g.fecha, g.hora)) : ''}</span><h2 class="h2">${titleMix(g.titulo)}</h2>
       ${all.length ? `<div class="rod__prog"><div class="rod__bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><span>${done} de ${all.length} planos</span></div>` : ''}
-      <p class="rod__intro">Ordenado para grabar: por lugar y, en cada lugar, del plano más abierto al más cerrado, con los detalles al final. Grabás todo lo de un plano antes de mover la cámara. Las letras son las mismas del guion.</p>
+      <p class="rod__intro">Ordenado para grabar: por lugar y, en cada lugar, del plano más abierto al más cerrado, con los detalles al final. Grabás todo lo de un plano antes de mover la cámara. Las letras son las mismas del guion.${EDIT_ROD() ? ' Si algo quedó mal, tocá el lápiz o la toma para corregirlo.' : ''}</p>
     </header>
     ${nec.length ? `<section class="rod__nec"><h3 class="rod__h3">Antes de arrancar</h3><ul class="chk">${nec.map(({n, it}) => `<li><label><input class="cbx" type="checkbox" data-rod="n:${it.id}" ${ck['n:' + it.id] ? 'checked' : ''}><span><small>${n.n}</small>${inl(it.t, true)}</span></label></li>`).join('')}</ul></section>` : ''}
-    ${groups.length ? groups.map(gr => `<section><div class="rod__lugar"><span class="lbl">${gr.edit || gr.none ? 'Aparte' : 'Lugar'}</span><h3>${esc(gr.lugar)}</h3>${gr.sub ? `<p>${esc(gr.sub)}</p>` : ''}</div>${gr.items.map(x => rodCard(g, x, ck, gr, gr.edit || gr.none ? 0 : ++paso)).join('')}</section>`).join('')
+    ${groups.length ? groups.map(gr => `<section><div class="rod__lugar"><span class="lbl">${gr.edit || gr.none ? 'Aparte' : 'Lugar'}</span><div class="rod__lt"><h3>${esc(gr.lugar)}</h3>${gr.edit || gr.none ? '' : lapiz('lug-edit', `data-lug="${esc(gr.lugar)}"`, 'Cambiar este lugar')}</div>${gr.sub ? `<p>${esc(gr.sub)}</p>` : ''}</div>${gr.items.map(x => rodCard(g, x, ck, gr, gr.edit || gr.none ? 0 : ++paso)).join('')}</section>`).join('')
       : '<p class="empty">Todavía no hay tomas. Cuando organices el guion, el plan de rodaje se arma solo.</p>'}
   </div>`;
 }
@@ -1980,6 +2000,28 @@ function escSheetHTML(g, escId){
     <div class="fld"><span class="lbl">Interior o exterior</span><div class="pk__opts">${tog('ie', 'INT', 'Interior')}${tog('ie', 'EXT', 'Exterior')}</div></div>
     <div class="fld"><span class="lbl">Día o noche</span><div class="pk__opts">${tog('dn', 'DÍA', 'De día')}${tog('dn', 'NOCHE', 'De noche')}</div></div>
     <div class="sh__foot"><button class="lnk danger" data-act="esc-del" data-esc="${e.id}">Borrar escena</button><button class="btn-y" data-act="close">Listo</button></div>`;
+}
+// Escenas y planos que se graban en ese lugar (el del rodaje)
+function lugarDe(g, nombre){
+  const k = normTxt(nombre), escs = [], planos = [];
+  g.escenas.forEach(e => {
+    let usa = false;
+    e.tomas.forEach(t => { const p = byId(g.planos, t.plano); if (!p) return; const own = (p.lugar || '').trim();
+      if (own ? normTxt(own) === k : normTxt(e.lugar || 'Lugar sin definir') === k) { usa = true; if (own && !planos.includes(p)) planos.push(p); } });
+    if (normTxt(e.lugar || 'Lugar sin definir') === k && (usa || !e.tomas.length)) escs.push(e);
+  });
+  return {escs, planos};
+}
+function lugSheetHTML(g){
+  const L = SHEET && SHEET.lug, {escs} = lugarDe(g, L.orig);
+  const e0 = escs[0] || {}, ie = L.ie ?? e0.ie ?? '', dn = L.dn ?? e0.dn ?? '';
+  const tog = (k, v, n, cur) => `<button class="pk__opt ${cur === v ? 'on' : ''}" data-act="lug-set" data-k="${k}" data-v="${v}">${n}</button>`;
+  return `${sheetHead('Lugar', esc(L.orig))}
+    <label class="fld"><span class="lbl">Dónde se graba</span><input class="in2" id="lug-in" value="${esc(L.val ?? (L.orig === 'Lugar sin definir' || lugarVacio(L.orig) ? '' : L.orig))}" placeholder="Ej.: Plaza" autocomplete="off"></label>
+    <div class="fld"><span class="lbl">Interior o exterior</span><div class="pk__opts">${tog('ie', 'INT', 'Interior', ie)}${tog('ie', 'EXT', 'Exterior', ie)}</div></div>
+    <div class="fld"><span class="lbl">Día o noche</span><div class="pk__opts">${tog('dn', 'DÍA', 'De día', dn)}${tog('dn', 'NOCHE', 'De noche', dn)}</div></div>
+    <p class="sh__nota">Se cambia en ${escs.length === 1 ? 'la escena' : 'las escenas'} ${escs.map(e => g.escenas.indexOf(e) + 1).join(', ')}. Si ponés un lugar que ya existe, se juntan en el rodaje.</p>
+    <div class="sh__foot"><span></span><button class="btn-y" data-act="lug-ok">Listo</button></div>`;
 }
 function necSheetHTML(g){
   return `${sheetHead('Para grabar', 'Lo que <i>necesitamos</i>')}
@@ -2969,6 +3011,18 @@ function onClick(ev){
       g.escenas = g.escenas.filter(x => x !== e); pruneUnused(g); touch(g); SHEET = null; closeSheet(); renderMain();
       toast('Escena borrada', 'Deshacer', undo); break; }
     case 'esc-edit': snap(); openSheet(escSheetHTML(g, d.esc), {type: 'esc', esc: d.esc}); break;
+    case 'lug-edit': SHEET = {type: 'lug', lug: {orig: d.lug}}; openSheet(lugSheetHTML(g), {type: 'lug', lug: {orig: d.lug}}); break;
+    case 'lug-set': { const L = SHEET.lug, inp = $('#lug-in'); if (inp) L.val = inp.value;
+      const {escs} = lugarDe(g, L.orig), now = L[d.k] ?? (escs[0] || {})[d.k] ?? '';
+      L[d.k] = now === d.v ? '' : d.v; const box = $('#modal .sheet'); if (box) { box.innerHTML = lugSheetHTML(g); afterRender(); } break; }
+    case 'lug-ok': {
+      const L = SHEET.lug, inp = $('#lug-in'), val = cap((inp ? inp.value : L.val ?? '').trim()).slice(0, 90);
+      const {escs, planos} = lugarDe(g, L.orig);
+      snap();
+      escs.forEach(e => { e.lugar = val; if (L.ie != null) e.ie = L.ie; if (L.dn != null) e.dn = L.dn; });
+      planos.forEach(p2 => { p2.lugar = val; });
+      if (val) lugaresDe(g, escs);
+      touch(g); closeSheet(); renderMain(); toast(val ? `Lugar: ${val}` : 'Lugar borrado'); break; }
     case 'esc-set': { const e = findEsc(g, SHEET.esc); if (!e) break; e[d.k] = e[d.k] === d.v ? '' : d.v; touch(g); refreshSheet(); break; }
     case 'nec-edit': snap(); openSheet(necSheetHTML(g), {type: 'nec'}); break;
     case 'del-item': { g.necesitamos[d.list] = g.necesitamos[d.list].filter(it => it.id !== d.item); touch(g); const li = a.closest('li'); if (li) li.parentNode.removeChild(li); else refreshSheet(); break; }
