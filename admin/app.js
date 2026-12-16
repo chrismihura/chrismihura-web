@@ -773,7 +773,7 @@ function promptFor(g, list){
   return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, rápido y sin formato. Tu trabajo: entender la historia y ordenar ese borrador en un guion técnico de tomas, listo para grabar, sin cambiar sus ideas.
 
 Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta forma:
-{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}]}],
+{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0}}],
  "planos":[{"id":"","enc":"","sop":"","mov":"","ang":"","det":"","lugar":""}],
  "necesitamos":{"personas":[],"lugares":[],"objetos":[],"vestuario":[]}}
 
@@ -810,7 +810,12 @@ Reglas:
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
 12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
-13. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"?
+13. "boceto": un dibujo simple de cómo se ve la escena, para que el cliente la entienda de un vistazo. Usá solo estos valores:
+   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa, oficina, cocina, bar, fiesta, local, auto (adentro de un auto), estudio (fondo liso), escenario. "" si no se sabe.
+   - "cosas": hasta 4, las que más importan para entender la escena: banco, mesa, silla, sillon, cama, escritorio, barra, mostrador, puerta, ventana, auto, bici, arbol, farol, planta, tele, cuadro, lampara, heladera, estante, notebook, celular, copa, papel, regalo, microfono.
+   - "gente": las personas que se ven en la escena, hasta 5, con el MISMO nombre que usa el guion (no las voces en off ni quien pregunta), y su "pose": parado, sentado, caminando, saludando, bailando o celular (mirando el celular).
+   - "extras": cuánta gente más se ve de fondo, sin nombre (0 a 6).
+14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"?
 
 Datos del guion:
 Tipo de video: ${g.tipo}. Formato: ${g.formato} (${FMT_WORD[g.formato]}). Cliente: ${g.cliente || '—'}. Título: ${g.titulo || '—'}.
@@ -934,6 +939,7 @@ function applyOrg(g, list, res){
     if (!e.lugar.trim() && str(x.lugar)) e.lugar = cap(str(x.lugar)).slice(0, 90);
     if (!e.ie && ['INT', 'EXT'].includes(x.ie)) e.ie = x.ie;
     if (!e.dn && ['DÍA', 'NOCHE'].includes(x.dn)) e.dn = x.dn;
+    const bk = limpiaBoceto(x.boceto); if (bk) e.boceto = bk; else delete e.boceto;
     e.org = hash(e.borrador);
     done.add(e.id);
   });
@@ -1539,6 +1545,413 @@ function pasosCli(e){
     return fixVA(v.join('\n'), a.join('\n'));
   });
 }
+/* ---- Boceto de cada escena ----
+   Un dibujo simple de cómo se vería la escena, para que el cliente la entienda de un vistazo:
+   dónde pasa, las cosas que importan y quién está. Lo arma la IA al organizar (e.boceto); si no lo
+   hay, sale de lo que dice la escena. Siempre en el formato del video: vertical, horizontal o cuadrado. */
+const FONDOS = ['plaza', 'calle', 'playa', 'campo', 'casa', 'oficina', 'cocina', 'bar', 'fiesta', 'local', 'auto', 'estudio', 'escenario'];
+const COSAS = ['banco', 'mesa', 'silla', 'sillon', 'cama', 'escritorio', 'barra', 'mostrador', 'puerta', 'ventana', 'auto', 'bici', 'arbol', 'farol',
+  'planta', 'tele', 'cuadro', 'lampara', 'heladera', 'estante', 'notebook', 'celular', 'copa', 'papel', 'regalo', 'microfono'];
+const POSES = ['parado', 'sentado', 'caminando', 'saludando', 'bailando', 'celular'];
+const BK_ANCLA = ['banco', 'sillon', 'cama', 'mesa', 'escritorio', 'barra', 'mostrador'];
+const BK_MANO = ['celular', 'copa', 'papel', 'regalo', 'microfono'];
+const BK_PARED = ['ventana', 'cuadro', 'tele'];
+const BK_AFUERA = ['plaza', 'calle', 'playa', 'campo'];
+const BK_DIM = {'16:9': [320, 180], '9:16': [180, 320], '1:1': [240, 240], '4:5': [224, 280]};
+// Lo que dice la escena (ya sin tildes ni mayúsculas) → dónde pasa y qué cosas hay
+const KW_FONDO = [
+  [/\b(escenario|recital|concierto|show en vivo)\b/, 'escenario'],
+  [/\b(en|dentro del|adentro del|arriba del) auto\b|\bmanejando\b|\bmaneja\b|\bal volante\b/, 'auto'],
+  [/\b(playa|mar|costa|orilla)\b/, 'playa'],
+  [/\b(plaza|parque)s?\b/, 'plaza'],
+  [/\b(campo|quinta|chacra|ruta)s?\b/, 'campo'],
+  [/\bcocinas?\b/, 'cocina'],
+  [/\b(bar|cerveceria|boliche|pub)\b/, 'bar'],
+  [/\b(fiesta|cumple|cumpleanos|evento|salon|casamiento|brindis)s?\b/, 'fiesta'],
+  [/\b(oficina|empresa|coworking)s?\b/, 'oficina'],
+  [/\b(local|tienda|negocio|comercio|store|vidriera|showroom|sucursal|deposito|galpon|fabrica|taller)s?\b/, 'local'],
+  [/\b(estudio|croma)\b|\bfondo (blanco|negro|liso)\b/, 'estudio'],
+  [/\b(calle|vereda|esquina|ciudad|avenida|barrio)s?\b/, 'calle'],
+  [/\b(casa|living|comedor|dormitorio|habitacion|departamento|depto)s?\b/, 'casa']
+];
+const KW_COSA = [
+  [/\b(banco|banquito)s?\b/, 'banco'], [/\b(mesa|mesita)s?\b/, 'mesa'], [/\bsillas?\b/, 'silla'], [/\b(sillon|sillones|sofa)s?\b/, 'sillon'],
+  [/\bcamas?\b/, 'cama'], [/\bescritorios?\b/, 'escritorio'], [/\bbarras?\b/, 'barra'], [/\bmostrador(es)?\b/, 'mostrador'],
+  [/\b(puerta|entrada|timbre)s?\b/, 'puerta'], [/\bventanas?\b/, 'ventana'], [/\b(auto|coche|camioneta)s?\b/, 'auto'], [/\b(bici|bicicleta)s?\b/, 'bici'],
+  [/\b(arbol|arboles)\b/, 'arbol'], [/\bfarol(es)?\b/, 'farol'], [/\b(planta|maceta)s?\b/, 'planta'], [/\b(tele|televisor|tv)\b/, 'tele'],
+  [/\bcuadros?\b/, 'cuadro'], [/\b(lampara|velador)(s|es)?\b/, 'lampara'], [/\bheladeras?\b/, 'heladera'], [/\b(estante|estanteria|gondola|biblioteca)s?\b/, 'estante'],
+  [/\b(notebook|computadora|laptop|compu)s?\b/, 'notebook'], [/\b(celular|telefono|cel|whatsapp)(es|s)?\b/, 'celular'],
+  [/\b(copa|vaso|trago|cerveza|fernet|vino|brindis|champagne|champan)s?\b/, 'copa'],
+  [/\b(invitacion|carta|papel|hoja|tarjeta|libreta|folleto)(es|s)?\b/, 'papel'], [/\b(regalo|paquete)s?\b/, 'regalo'], [/\bmicrofonos?\b/, 'microfono']
+];
+
+function limpiaBoceto(x){
+  if (!x || typeof x !== 'object') return null;
+  const fondo = FONDOS.includes(kNom(x.fondo)) ? kNom(x.fondo) : '';
+  const cosas = [...new Set((Array.isArray(x.cosas) ? x.cosas : []).map(kNom).filter(c => COSAS.includes(c)))].slice(0, 5);
+  const gente = (Array.isArray(x.gente) ? x.gente : []).map(p => p && typeof p === 'object'
+    ? {n: cap(str(p.nombre || p.n)).slice(0, 40), pose: POSES.includes(kNom(p.pose)) ? kNom(p.pose) : 'parado'} : null).filter(p => p && p.n).slice(0, 6);
+  const extras = Math.max(0, Math.min(6, Math.round(num(x.extras)) || 0));
+  return fondo || cosas.length || gente.length || extras ? {fondo, cosas, gente, extras} : null;
+}
+// Quién se ve en la escena: los que hablan (no las voces en off) y los que aparecen en lo que se ve
+function genteDe(e, tv){
+  const out = new Map();
+  const add = n => { n = String(n || '').trim(); const k = kNom(n); if (k && !out.has(k) && !/^(voz en off|pregunta|vo|off)$/.test(k)) out.set(k, n); };
+  tv.forEach(va => String(va.audio || '').split('\n').forEach(l => { const p = parseLine(l); if (p.k === 'dlg' && p.who) add(p.who); }));
+  if (CAST_RE) (tv.map(va => va.video).join('\n').match(new RegExp(CAST_RE.source, 'giu')) || []).forEach(add);
+  return [...out.values()];
+}
+function bocetoAuto(g, e){
+  const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e);
+  const vid = tv.map(x => x.video).join('\n'), v = normTxt(vid), t = normTxt([e.lugar, e.titulo, vid].join('\n'));
+  let fondo = pick(KW_FONDO, t) || (e.ie === 'EXT' ? 'calle' : e.ie === 'INT' ? 'casa' : '');
+  if (e.ie === 'EXT' && !BK_AFUERA.includes(fondo) && !['escenario', 'auto'].includes(fondo)) fondo = 'calle';   // afuera de una casa: la vereda
+  const cosas = [...new Set(KW_COSA.filter(([re]) => re.test(t)).map(([, c]) => c))].filter(c => !(fondo === 'auto' && c === 'auto')).slice(0, 5);
+  const nombres = genteDe(e, tv);
+  const pose = /sentad|se sienta/.test(v) ? 'sentado' : /\bbaila/.test(v) ? 'bailando' : /camina|pasea/.test(v) ? 'caminando' : 'parado';
+  const gente = nombres.slice(0, 5).map((n, i) => ({n, pose: i === 0 && pose === 'parado' && /saluda/.test(v) ? 'saludando' : pose}));
+  const extras = /\b(gente|invitad\w*|publico|multitud|clientes|amigos|grupo|equipo|integrantes|empleados|familia)\b/.test(v) ? 3 : Math.min(4, Math.max(0, nombres.length - 5));
+  return fondo || cosas.length || gente.length || extras ? {fondo, cosas, gente, extras} : null;
+}
+
+/* El dibujo: trazos simples, como un boceto a mano. Todo se mide con P, el alto de una persona. */
+const r1 = n => Math.round(n * 10) / 10;
+const bkL = (...ps) => 'M' + ps.map(p => r1(p[0]) + ' ' + r1(p[1])).join('L');
+const bkR = (x, y, w, h) => `M${r1(x)} ${r1(y)}h${r1(w)}v${r1(h)}h${r1(-w)}z`;
+const bkC = (x, y, r) => `M${r1(x - r)} ${r1(y)}a${r1(r)} ${r1(r)} 0 1 0 ${r1(2 * r)} 0a${r1(r)} ${r1(r)} 0 1 0 ${r1(-2 * r)} 0z`;
+const bkRR = (x, y, w, h, r) => `M${r1(x + r)} ${r1(y)}H${r1(x + w - r)}Q${r1(x + w)} ${r1(y)} ${r1(x + w)} ${r1(y + r)}V${r1(y + h - r)}Q${r1(x + w)} ${r1(y + h)} ${r1(x + w - r)} ${r1(y + h)}H${r1(x + r)}Q${r1(x)} ${r1(y + h)} ${r1(x)} ${r1(y + h - r)}V${r1(y + r)}Q${r1(x)} ${r1(y)} ${r1(x + r)} ${r1(y)}Z`;
+const bkLn = d => d ? `<path d="${d}"/>` : '';
+const bkKn = d => d ? `<path class="k" d="${d}"/>` : '';   // tapa lo que queda atrás
+
+// Una persona con los pies en (x, y) y alto P. mano: '' | 'tener' | 'cara' | 'arriba'. sx = -1 la da vuelta.
+function bkPersona(x, y, P, pose, mano, sx = 1){
+  const p = (a, b) => [x + a * P * sx, y + b * P];
+  const L = (...ps) => bkL(...ps.map(q => p(q[0], q[1])));
+  let d, head, R;
+  if (pose === 'sentado') {
+    head = p(0, -.715);
+    const hp = [0, -.27], sh = [0, -.555];
+    d = L([0, -.61], hp) + L(hp, [-.1, -.25], [-.1, 0]) + L(hp, [.1, -.25], [.1, 0]) + L(sh, [-.1, -.42], [-.075, -.31]);
+    R = {tener: [[.11, -.42], [.075, -.49]], cara: [[.12, -.45], [.065, -.64]], arriba: [[.14, -.63], [.17, -.8]]}[mano] || [[.1, -.42], [.075, -.31]];
+  } else {
+    head = p(0, -.885);
+    const hp = [0, -.42], sh = [0, -.715];
+    d = L([0, -.78], hp);
+    if (pose === 'caminando') d += L(hp, [.08, -.22], [.15, 0]) + L(hp, [-.03, -.21], [-.12, 0]);
+    else if (pose === 'bailando') d += L(hp, [-.05, -.21], [-.08, 0]) + L(hp, [.13, -.27], [.07, -.08]);
+    else d += L(hp, [-.05, -.21], [-.07, 0]) + L(hp, [.05, -.21], [.07, 0]);
+    if (pose === 'bailando') { d += L(sh, [-.13, -.82], [-.12, -1]); R = [[.13, -.82], [.12, -1]]; }
+    else {
+      d += pose === 'caminando' ? L(sh, [-.06, -.58], [-.12, -.47]) : L(sh, [-.1, -.57], [-.14, -.44]);
+      R = {tener: [[.13, -.56], [.09, -.64]], cara: [[.13, -.61], [.065, -.82]], arriba: [[.15, -.82], [.19, -1]]}[mano]
+        || (pose === 'caminando' ? [[.07, -.58], [.13, -.48]] : [[.1, -.57], [.14, -.44]]);
+    }
+    d += L(sh, ...R);
+  }
+  return {d: pose === 'sentado' ? d + L([0, -.555], ...R) : d, head, r: P * .105, hand: p(...R[1])};
+}
+// Lo que alguien tiene en la mano
+function bkItem(k, x, y, P){
+  const u = P / 100;
+  switch (k) {
+    case 'celular': return bkR(x - 2.6 * u, y - 7 * u, 5.2 * u, 9 * u);
+    case 'copa': return `M${r1(x - 3.6 * u)} ${r1(y - 12 * u)}q0 ${r1(7 * u)} ${r1(3.6 * u)} ${r1(7 * u)}q${r1(3.6 * u)} 0 ${r1(3.6 * u)} ${r1(-7 * u)}z`
+      + bkL([x, y - 5 * u], [x, y + 2 * u]) + bkL([x - 2.5 * u, y + 2 * u], [x + 2.5 * u, y + 2 * u]);
+    case 'papel': return bkR(x - 5 * u, y - 12 * u, 10 * u, 13 * u) + bkL([x - 3 * u, y - 8 * u], [x + 3 * u, y - 8 * u]) + bkL([x - 3 * u, y - 5 * u], [x + 2 * u, y - 5 * u]);
+    case 'regalo': return bkR(x - 7 * u, y - 6 * u, 14 * u, 12 * u) + bkL([x, y - 6 * u], [x, y + 6 * u]) + bkL([x - 7 * u, y - 1 * u], [x + 7 * u, y - 1 * u])
+      + `M${r1(x)} ${r1(y - 6 * u)}q${r1(-5 * u)} ${r1(-6 * u)} ${r1(-5 * u)} 0M${r1(x)} ${r1(y - 6 * u)}q${r1(5 * u)} ${r1(-6 * u)} ${r1(5 * u)} 0`;
+    case 'microfono': return bkL([x, y + 1 * u], [x + 2 * u, y - 9 * u]) + bkC(x + 2.4 * u, y - 11.5 * u, 2.6 * u);
+    case 'notebook': return bkR(x - 13 * u, y - 18 * u, 26 * u, 16 * u) + bkL([x - 16 * u, y - 1 * u], [x + 16 * u, y - 1 * u]);
+  }
+  return '';
+}
+function bkArbol(x, y, h){
+  const t = y - h * .42;
+  return bkLn(bkL([x, y], [x, t]) + bkL([x, y - h * .3], [x + h * .09, y - h * .4]))
+    + bkKn(`M${r1(x)} ${r1(t)}C${r1(x - h * .36)} ${r1(t + h * .02)} ${r1(x - h * .4)} ${r1(t - h * .36)} ${r1(x - h * .16)} ${r1(t - h * .4)}`
+      + `C${r1(x - h * .12)} ${r1(t - h * .6)} ${r1(x + h * .18)} ${r1(t - h * .6)} ${r1(x + h * .2)} ${r1(t - h * .42)}`
+      + `C${r1(x + h * .42)} ${r1(t - h * .38)} ${r1(x + h * .38)} ${r1(t + h * .02)} ${r1(x)} ${r1(t)}`);
+}
+function bkFarol(x, y, P){
+  const u = P / 100, t = y - 150 * u;
+  return bkLn(bkL([x, y], [x, t]) + bkL([x - 6 * u, y], [x + 6 * u, y]) + bkL([x - 10 * u, t - 16 * u], [x, t - 22 * u], [x + 10 * u, t - 16 * u]))
+    + bkKn(`M${r1(x - 6 * u)} ${r1(t)}H${r1(x + 6 * u)}L${r1(x + 8 * u)} ${r1(t - 16 * u)}H${r1(x - 8 * u)}Z`);
+}
+const bkSilla = (x, y, P) => { const u = P / 100, s = y - 27 * u;
+  return bkLn(bkR(x - 13 * u, s - 34 * u, 26 * u, 14 * u) + bkL([x - 12 * u, s - 20 * u], [x - 12 * u, s]) + bkL([x + 12 * u, s - 20 * u], [x + 12 * u, s])
+    + bkL([x - 15 * u, s], [x + 15 * u, s]) + bkL([x - 13 * u, s], [x - 13 * u, y]) + bkL([x + 13 * u, s], [x + 13 * u, y])); };
+const BK_MEDIO = {puerta: 27, auto: 75, bici: 36, arbol: 64, farol: 10, planta: 20, lampara: 15, heladera: 22, estante: 32, silla: 15, ventana: 38, cuadro: 18, tele: 30};
+// Cosas que están en el lugar (paradas en el piso o colgadas en la pared)
+function bkCosa(k, x, y, P){
+  const u = P / 100;
+  switch (k) {
+    case 'arbol': return bkArbol(x, y, P * 1.6);
+    case 'farol': return bkFarol(x, y, P);
+    case 'silla': return bkSilla(x, y, P);
+    case 'puerta': return bkKn(bkR(x - 27 * u, y - 128 * u, 54 * u, 128 * u)) + bkLn(bkR(x - 22 * u, y - 123 * u, 44 * u, 123 * u) + bkC(x + 14 * u, y - 62 * u, 2.2 * u));
+    case 'auto': { const a = x - 75 * u, b = x + 75 * u, w1 = a + 30 * u, w2 = b - 30 * u, wy = y - 10 * u;
+      return bkKn(`M${r1(a)} ${r1(wy)}V${r1(y - 30 * u)}Q${r1(a)} ${r1(y - 38 * u)} ${r1(a + 12 * u)} ${r1(y - 39 * u)}L${r1(a + 40 * u)} ${r1(y - 41 * u)}L${r1(a + 57 * u)} ${r1(y - 60 * u)}`
+        + `H${r1(a + 100 * u)}L${r1(a + 120 * u)} ${r1(y - 41 * u)}L${r1(b - 6 * u)} ${r1(y - 37 * u)}Q${r1(b)} ${r1(y - 35 * u)} ${r1(b)} ${r1(y - 27 * u)}V${r1(wy)}Z`)
+        + bkLn(`M${r1(a + 44 * u)} ${r1(y - 41 * u)}L${r1(a + 59 * u)} ${r1(y - 56 * u)}H${r1(a + 77 * u)}V${r1(y - 41 * u)}Z`
+          + `M${r1(a + 81 * u)} ${r1(y - 41 * u)}V${r1(y - 56 * u)}H${r1(a + 98 * u)}L${r1(a + 114 * u)} ${r1(y - 41 * u)}Z`)
+        + bkKn(bkC(w1, wy, 10 * u) + bkC(w2, wy, 10 * u)) + bkLn(bkC(w1, wy, 3 * u) + bkC(w2, wy, 3 * u)); }
+    case 'bici': { const r = 14 * u, A = [x - 22 * u, y - r], B = [x + 22 * u, y - r], C = [x - 3 * u, y - r], S = [x - 9 * u, y - 38 * u], Hd = [x + 15 * u, y - 40 * u];
+      return bkLn(bkC(A[0], A[1], r) + bkC(B[0], B[1], r) + bkL(A, C, S, A) + bkL(S, Hd, C) + bkL(Hd, B)
+        + bkL([S[0] - 5 * u, S[1] - 2 * u], [S[0] + 5 * u, S[1] - 2 * u]) + bkL(Hd, [Hd[0] + 2 * u, Hd[1] - 6 * u], [Hd[0] + 8 * u, Hd[1] - 7 * u])); }
+    case 'planta': return bkLn(`M${r1(x)} ${r1(y - 22 * u)}Q${r1(x - 20 * u)} ${r1(y - 34 * u)} ${r1(x - 19 * u)} ${r1(y - 54 * u)}M${r1(x)} ${r1(y - 22 * u)}Q${r1(x + 3 * u)} ${r1(y - 44 * u)} ${r1(x - 2 * u)} ${r1(y - 64 * u)}`
+        + `M${r1(x)} ${r1(y - 22 * u)}Q${r1(x + 18 * u)} ${r1(y - 32 * u)} ${r1(x + 20 * u)} ${r1(y - 50 * u)}`)
+      + bkKn(`M${r1(x - 12 * u)} ${r1(y - 22 * u)}H${r1(x + 12 * u)}L${r1(x + 9 * u)} ${r1(y)}H${r1(x - 9 * u)}Z`);
+    case 'lampara': return bkLn(bkL([x - 10 * u, y], [x + 10 * u, y]) + bkL([x, y], [x, y - 100 * u]))
+      + bkKn(`M${r1(x - 15 * u)} ${r1(y - 100 * u)}H${r1(x + 15 * u)}L${r1(x + 9 * u)} ${r1(y - 124 * u)}H${r1(x - 9 * u)}Z`);
+    case 'heladera': return bkKn(bkR(x - 22 * u, y - 120 * u, 44 * u, 120 * u))
+      + bkLn(bkL([x - 22 * u, y - 82 * u], [x + 22 * u, y - 82 * u]) + bkL([x + 15 * u, y - 112 * u], [x + 15 * u, y - 92 * u]) + bkL([x + 15 * u, y - 74 * u], [x + 15 * u, y - 50 * u]));
+    case 'estante': { let d = '';
+      [y - 75 * u, y - 40 * u, y - 5 * u].forEach((s, r) => {
+        d += bkL([x - 32 * u, s], [x + 32 * u, s]);
+        for (let k = 0, bx = x - 27 * u; bx < x + 26 * u; k++) { const bh = (20 + (k * 7 + r * 5) % 11) * u; d += bkL([bx, s], [bx, s - bh]); bx += (4 + (k + r) % 3 * 2) * u; }
+      });
+      return bkKn(bkR(x - 32 * u, y - 112 * u, 64 * u, 112 * u)) + bkLn(d); }
+    case 'ventana': return bkKn(bkR(x - 32 * u, y - 152 * u, 64 * u, 54 * u))
+      + bkLn(bkL([x, y - 152 * u], [x, y - 98 * u]) + bkL([x - 32 * u, y - 125 * u], [x + 32 * u, y - 125 * u]) + bkL([x - 38 * u, y - 98 * u], [x + 38 * u, y - 98 * u]));
+    case 'cuadro': return bkKn(bkR(x - 18 * u, y - 150 * u, 36 * u, 28 * u))
+      + bkLn(bkL([x - 14 * u, y - 126 * u], [x - 5 * u, y - 138 * u], [x + 1 * u, y - 131 * u], [x + 5 * u, y - 135 * u], [x + 14 * u, y - 126 * u]) + bkC(x + 8 * u, y - 143 * u, 2.4 * u));
+    case 'tele': return bkKn(bkR(x - 30 * u, y - 150 * u, 60 * u, 36 * u)) + bkLn(bkR(x - 26 * u, y - 146 * u, 52 * u, 28 * u));
+  }
+  return '';
+}
+// Lo grande de la escena (donde se sientan o se apoyan). x = centro, y = piso, w = ancho
+function bkAncla(k, x, y, P, w){
+  const u = P / 100, a = x - w / 2, b = x + w / 2, s = y - 27 * u;
+  switch (k) {
+    case 'banco': return bkLn(bkL([a + 4 * u, s], [a + 4 * u, s - 33 * u]) + bkL([b - 4 * u, s], [b - 4 * u, s - 33 * u]) + bkL([a, s - 18 * u], [b, s - 18 * u])
+      + bkL([a, s - 30 * u], [b, s - 30 * u]) + bkL([a + 7 * u, s + 4 * u], [a + 7 * u, y]) + bkL([b - 7 * u, s + 4 * u], [b - 7 * u, y])) + bkKn(bkR(a, s, w, 4 * u));
+    case 'sillon': return bkKn(bkR(a + 8 * u, s - 32 * u, w - 16 * u, 32 * u)) + bkKn(bkR(a, s, w, 20 * u)) + bkKn(bkR(a - 3 * u, s - 14 * u, 13 * u, 34 * u))
+      + bkKn(bkR(b - 10 * u, s - 14 * u, 13 * u, 34 * u)) + bkLn(bkL([a + 4 * u, s + 20 * u], [a + 4 * u, y]) + bkL([b - 4 * u, s + 20 * u], [b - 4 * u, y]));
+    case 'cama': return bkKn(bkR(a - 5 * u, y - 58 * u, 7 * u, 58 * u)) + bkKn(bkR(a, s, w, 16 * u))
+      + bkLn(bkL([a + 3 * u, s + 16 * u], [a + 3 * u, y]) + bkL([b - 3 * u, s + 16 * u], [b - 3 * u, y])) + bkKn(bkR(a + 4 * u, s - 7 * u, 22 * u, 7 * u)) + bkKn(bkR(a + 32 * u, s - 4 * u, w - 32 * u, 20 * u));
+    case 'barra': case 'mostrador': { const t = y - 55 * u; let d = '';
+      for (let px = a + 28 * u; px < b - 10 * u; px += 28 * u) d += bkL([px, t + 9 * u], [px, y]);
+      return bkKn(bkR(a + 3 * u, t + 5 * u, w - 6 * u, y - t - 5 * u)) + bkLn(d) + bkKn(bkR(a, t, w, 5 * u))
+        + (k === 'mostrador' ? bkKn(bkR(b - 30 * u, t - 15 * u, 18 * u, 15 * u)) + bkLn(bkL([b - 27 * u, t - 11 * u], [b - 15 * u, t - 11 * u])) : ''); }
+    case 'mesa': { const t = y - 42 * u;
+      return bkLn(bkL([a + 7 * u, t + 20 * u], [a + 7 * u, y]) + bkL([b - 7 * u, t + 20 * u], [b - 7 * u, y]))
+        + bkKn(`M${r1(a)} ${r1(t)}H${r1(b)}L${r1(b + 3 * u)} ${r1(t + 20 * u)}H${r1(a - 3 * u)}Z`)
+        + bkLn(bkL([a + w * .33, t + 3 * u], [a + w * .31, t + 20 * u]) + bkL([a + w * .67, t + 3 * u], [a + w * .69, t + 20 * u])); }
+    case 'escritorio': { const t = y - 42 * u;
+      return bkLn(bkL([a + 5 * u, t + 26 * u], [a + 5 * u, y]) + bkL([b - 5 * u, t + 26 * u], [b - 5 * u, y])) + bkKn(bkR(a + 3 * u, t + 4 * u, w - 6 * u, 22 * u)) + bkKn(bkR(a, t, w, 4.5 * u)); }
+  }
+  return '';
+}
+const bkSol = (x, y, r) => { let d = bkC(x, y, r);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); d += bkL([x + c * r * 1.5, y + s * r * 1.5], [x + c * r * 1.95, y + s * r * 1.95]); }
+  return bkLn(d); };
+function bkNoche(W, H, u){
+  const mx = W * .82, my = H * .12, r = 8 * u;
+  let d = `M${r1(mx)} ${r1(my - r)}A${r1(r)} ${r1(r)} 0 1 0 ${r1(mx)} ${r1(my + r)}A${r1(r * .75)} ${r1(r)} 0 1 1 ${r1(mx)} ${r1(my - r)}Z`;
+  [[.16, .09], [.36, .19], [.58, .07], [.68, .22]].forEach(([a, b]) => { const x = W * a, y = H * b; d += bkL([x - 2.5 * u, y], [x + 2.5 * u, y]) + bkL([x, y - 2.5 * u], [x, y + 2.5 * u]); });
+  return bkLn(d);
+}
+// El lugar, de fondo
+function bkFondo(f, W, H, gy, P, noche){
+  const u = P / 100, vert = H > W, o = [];
+  const piso = bkL([0, gy], [W, gy]), zocalo = bkL([0, gy - 5 * u], [W, gy - 5 * u]);
+  switch (f) {
+    case 'plaza': {
+      o.push(bkArbol(W * .04, gy, P * (vert ? 2 : 1.75)), bkArbol(W * .97, gy, P * (vert ? 1.8 : 1.6)));
+      if (!vert) o.push(bkFarol(W * .82, gy, P));
+      break;
+    }
+    case 'calle': {
+      const hs = [.62, .78, .68, .8, .58, .74, .7], ws = [64, 52, 72, 56, 66, 50, 60];   // alto de cada edificio, según el piso: arriba queda cielo
+      let d = '', v = '';
+      for (let x = -8 * u, i = 0; x < W; i++) {
+        const w = ws[i % ws.length] * u, h = hs[i % hs.length] * gy;
+        d += bkR(x, gy - h, w, h);
+        for (let y = gy - h + 10 * u; y < gy - 36 * u; y += 22 * u) for (let wx = x + 9 * u; wx < x + w - 14 * u; wx += 17 * u) v += bkR(wx, y, 8 * u, 10 * u);
+        x += w + 5 * u;
+      }
+      o.push(bkKn(d), `<path class="t2" d="${v}"/>`, bkLn(bkL([0, gy + 7 * u], [W, gy + 7 * u]))); break;
+    }
+    case 'playa': {
+      const hy = gy - 55 * u; let d = bkL([0, hy], [W, hy]);
+      for (let x = 14 * u, k = 0; x < W; x += 46 * u, k++) { const y = hy + (k % 2 ? 10 : 18) * u; d += `M${r1(x)} ${r1(y)}q${r1(4 * u)} ${r1(-3.5 * u)} ${r1(8 * u)} 0t${r1(8 * u)} 0`; }
+      o.push(bkLn(d)); if (!noche) o.push(bkSol(W * .8, H * .15, 9 * u)); break;
+    }
+    case 'campo': {
+      o.push(bkLn(`M0 ${r1(gy - 48 * u)}Q${r1(W * .3)} ${r1(gy - 92 * u)} ${r1(W * .6)} ${r1(gy - 52 * u)}T${r1(W)} ${r1(gy - 58 * u)}`));
+      let d = bkL([0, gy - 24 * u], [W, gy - 24 * u]) + bkL([0, gy - 12 * u], [W, gy - 12 * u]);
+      for (let x = 6 * u; x < W; x += 34 * u) d += bkL([x, gy], [x, gy - 30 * u]);
+      o.push(bkLn(d)); if (!noche) o.push(bkSol(W * .8, H * .14, 9 * u)); break;
+    }
+    case 'casa': {
+      o.push(bkLn(zocalo));
+      if (vert) { const x = W * .5, t = gy - 192 * u; o.push(bkLn(bkL([x, 0], [x, t])) + bkKn(`M${r1(x - 6 * u)} ${r1(t)}H${r1(x + 6 * u)}L${r1(x + 13 * u)} ${r1(t + 11 * u)}H${r1(x - 13 * u)}Z`)); }
+      break;
+    }
+    case 'oficina': {
+      const top = Math.max(H * .06, gy - 165 * u), bot = gy - 62 * u;
+      let d = bkR(W * .05, top, W * .9, bot - top);
+      for (let x = W * .05 + 40 * u; x < W * .95 - 10 * u; x += 40 * u) d += bkL([x, top], [x, bot]);
+      o.push(bkLn(d + zocalo)); break;
+    }
+    case 'cocina': {
+      const t = gy - 170 * u, cw = 34 * u; let d = '';
+      for (let x = W * .03; x + cw <= W * .97 + 1; x += cw) d += bkR(x, t, cw, 40 * u) + bkL([x + cw - 6 * u, t + 30 * u], [x + cw - 6 * u, t + 35 * u]);
+      d += bkL([0, gy - 50 * u], [W, gy - 50 * u]) + bkL([0, gy - 46 * u], [W, gy - 46 * u]);
+      for (let x = W * .03; x <= W * .97; x += cw) d += bkL([x, gy - 46 * u], [x, gy]);
+      o.push(bkLn(d)); break;
+    }
+    case 'bar': {
+      let d = '';
+      [gy - 135 * u, gy - 100 * u].forEach((y, r) => {
+        d += bkL([W * .04, y], [W * .96, y]);
+        for (let x = W * .07 + r * 7 * u, k = 0; x < W * .94; x += 15 * u, k++) { const bh = (k % 3 === 1 ? 21 : 16) * u; d += bkR(x - 3.5 * u, y - bh + 6 * u, 7 * u, bh - 6 * u) + bkL([x, y - bh + 6 * u], [x, y - bh]); }
+      });
+      [W * .3, W * .7].forEach(x => { d += bkL([x, 0], [x, gy - 175 * u]) + `M${r1(x - 9 * u)} ${r1(gy - 165 * u)}L${r1(x - 5 * u)} ${r1(gy - 175 * u)}H${r1(x + 5 * u)}L${r1(x + 9 * u)} ${r1(gy - 165 * u)}Z`; });
+      o.push(bkLn(d + zocalo)); break;
+    }
+    case 'fiesta': {
+      let d = '', c = '';
+      [[H * .07, H * .2], [H * .15, H * .29]].forEach(([y0, yc], r) => {
+        const yq = yc * 2 - y0;
+        d += `M0 ${r1(y0)}Q${r1(W / 2)} ${r1(yq)} ${r1(W)} ${r1(y0)}`;
+        for (let i = 1; i < 10; i++) {
+          const t = i / 10, x = W * t, y = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * yq + t * t * y0;
+          if (r === 0) c += bkC(x, y + 3 * u, 2.6 * u); else d += bkL([x - 4 * u, y], [x, y + 9 * u], [x + 4 * u, y]);
+        }
+      });
+      o.push(bkLn(d), `<path class="luz" d="${c}"/>`); break;
+    }
+    case 'local': {
+      let d = '';
+      [gy - 150 * u, gy - 115 * u, gy - 80 * u].forEach((y, r) => {
+        d += bkL([W * .04, y], [W * .96, y]);
+        for (let x = W * .05 + r * 5 * u, k = 0; x < W * .9; k++) { const bw = (10 + (k * 7 + r * 3) % 9) * u, bh = (10 + (k * 5 + r) % 8) * u; d += bkR(x, y - bh, bw, bh); x += bw + 4 * u; }
+      });
+      o.push(bkLn(d + zocalo)); break;
+    }
+    case 'estudio': {
+      const a = W * .14, b = W * .86, t = Math.max(H * .06, gy - 175 * u), lx = W * .07, ly = gy - 120 * u;
+      o.push(bkLn(bkL([a - 6 * u, t], [b + 6 * u, t]) + `M${r1(a)} ${r1(t)}V${r1(gy - 26 * u)}Q${r1(a)} ${r1(gy + 4 * u)} ${r1(a - 14 * u)} ${r1(gy + 10 * u)}`
+        + `M${r1(b)} ${r1(t)}V${r1(gy - 26 * u)}Q${r1(b)} ${r1(gy + 4 * u)} ${r1(b + 14 * u)} ${r1(gy + 10 * u)}`
+        + bkL([lx, gy], [lx, ly]) + bkL([lx - 9 * u, gy], [lx, gy - 14 * u], [lx + 9 * u, gy])));
+      o.push(bkKn(`M${r1(lx - 4 * u)} ${r1(ly - 16 * u)}L${r1(lx + 18 * u)} ${r1(ly - 8 * u)}V${r1(ly + 14 * u)}L${r1(lx - 4 * u)} ${r1(ly + 16 * u)}Z`));
+      break;
+    }
+    case 'escenario': {
+      let t = '';
+      [W * .25, W * .75].forEach(x => { t += bkL([x, 8], [x + (W / 2 - x) * .3, gy]) + bkL([x, 8], [x + (W / 2 - x) * .95, gy]); });
+      o.push(`<path class="haz" d="${t}"/>`);
+      let d = bkL([0, gy + 16 * u], [W, gy + 16 * u]); for (let x = 20 * u; x < W; x += 40 * u) d += bkL([x, gy], [x, gy + 16 * u]);
+      o.push(bkLn(d));
+      [W * .25, W * .75].forEach(x => o.push(bkKn(bkR(x - 6 * u, 1, 12 * u, 9 * u))));
+      [W * .02, W * .98 - 26 * u].forEach(x => o.push(bkKn(bkR(x, gy - 62 * u, 26 * u, 62 * u)) + bkLn(bkC(x + 13 * u, gy - 42 * u, 8 * u) + bkC(x + 13 * u, gy - 16 * u, 6 * u))));
+      break;
+    }
+  }
+  if (noche && BK_AFUERA.includes(f)) o.unshift(bkNoche(W, H, u));
+  if (f !== 'auto') o.push(bkLn(piso));
+  return o.join('');
+}
+
+function bocetoSVG(g, b, noche){
+  const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'];
+  const vert = H / W > 1.5, cuad = !vert && W / H < 1.5;   // 4:5 y 1:1 se dibujan como cuadrados
+  const gy = r1(H * (vert ? .8 : cuad ? .8 : .83));
+  let P = vert ? W * .6 : cuad ? Math.min(W, H) * .42 : H * .47;
+  const enAuto = b.fondo === 'auto';
+  const gente = b.gente.slice(0, enAuto ? 2 : 5).map(p => ({n: p.n, pose: enAuto ? 'sentado' : p.pose}));
+  const cosas = b.cosas.filter(c => !(enAuto && c === 'auto'));
+  const ancla = enAuto ? '' : cosas.find(c => BK_ANCLA.includes(c)) || '';
+  const n = gente.length;
+  // Separación entre personas; si no entran todas, se achican
+  const gap = enAuto ? .62 : n > 1 ? Math.max(...gente.map(p => p.pose === 'sentado' ? .36 : ['caminando', 'bailando'].includes(p.pose) ? .44 : .4)) : 0;
+  const need = (n - 1) * gap * P + .5 * P, avail = W * .88;
+  if (need > avail) P *= avail / need;
+  const u = P / 100, span = (n - 1) * gap * P;
+  const xs = gente.map((_, i) => W / 2 - span / 2 + i * gap * P);
+  // Quién tiene qué en la mano
+  const lleva = gente.map(p => p.pose === 'celular' ? 'celular' : '');
+  const sobra = [];
+  cosas.filter(c => BK_MANO.includes(c)).forEach(c => {
+    if (c === 'celular' && lleva.includes('celular')) return;
+    const i = lleva.findIndex((x, j) => !x && !['bailando', 'saludando'].includes(gente[j].pose));
+    if (i >= 0) lleva[i] = c; else sobra.push(c);
+  });
+  // Dónde va lo grande (banco, mesa, barra…) y qué tan ancho es
+  const sentados = xs.filter((_, i) => gente[i].pose === 'sentado');
+  let ax = W / 2, aw = 0;
+  if (['banco', 'sillon', 'cama'].includes(ancla)) {
+    const ref = sentados.length ? sentados : xs;
+    if (ref.length) ax = (ref[0] + ref[ref.length - 1]) / 2;
+    aw = Math.max(ancla === 'cama' ? 1.15 * P : .9 * P, (ref.length ? ref[ref.length - 1] - ref[0] : 0) + (ancla === 'sillon' ? .72 : .56) * P);
+  } else if (ancla === 'mesa' || ancla === 'escritorio') aw = Math.max(.95 * P, span + .62 * P);
+  else if (ancla) aw = Math.max(W * .7, span + 1.3 * P);
+  aw = Math.min(aw, W * .96);
+  const atras = ['banco', 'sillon', 'cama', 'barra', 'mostrador'].includes(ancla), adelante = ancla === 'mesa' || ancla === 'escritorio';
+  const conSillas = !enAuto && sentados.length && !['banco', 'sillon', 'cama', 'mesa', 'escritorio'].includes(ancla);
+
+  const F = [bkFondo(b.fondo, W, H, gy, P, noche)], Pa = [], S = [], X = [], A = [], Q = [], D = [];
+  // En la pared
+  let pared = cosas.filter(c => BK_PARED.includes(c));
+  if (b.fondo === 'casa' && !pared.length) pared = ['ventana', 'cuadro'];
+  (vert ? [W * .3, W * .76] : [W * .2, W * .8]).forEach((x, i) => { if (pared[i]) Pa.push(bkCosa(pared[i], x, gy, P)); });
+  // A los costados de la gente
+  const ya = b.fondo === 'plaza' ? ['arbol', 'farol'] : [];
+  const lados = cosas.filter(c => BK_MEDIO[c] && !BK_PARED.includes(c) && !ya.includes(c) && !(c === 'silla' && conSillas)).slice(0, 2);
+  const izq = Math.min(n ? xs[0] - .3 * P : W / 2, ancla ? ax - aw / 2 : W / 2), der = Math.max(n ? xs[n - 1] + .3 * P : W / 2, ancla ? ax + aw / 2 : W / 2);
+  lados.forEach((k, i) => {
+    const hw = BK_MEDIO[k] * u;
+    const x = i === 0 ? Math.max(izq - hw - 4 * u, hw * .5) : Math.min(der + hw + 4 * u, W - hw * .5);
+    S.push(bkCosa(k, x, gy, P));
+  });
+  // Gente de fondo, sin nombre
+  const m = Math.min(b.extras || 0, n ? 6 : vert ? 3 : 4), solos = !n;
+  for (let k = 0; k < m; k++) {
+    const x = solos ? W / 2 + (k - (m - 1) / 2) * .42 * P : W * (k + .5) / m + (k % 2 ? 5 : -5) * u;
+    const fg = bkPersona(x, solos ? gy : gy - 9 * u, solos ? P : P * .72, ['fiesta', 'escenario'].includes(b.fondo) && k % 2 === 0 ? 'bailando' : 'parado', '', k % 2 ? -1 : 1);
+    (solos ? Q : X).push(`<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/><circle class="k" cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"/>`);
+  }
+  // Adentro de un auto: los asientos atrás, el tablero y el volante adelante
+  if (enAuto) {
+    xs.forEach(x => A.push(bkKn(bkRR(x - 22 * u, gy - 86 * u, 44 * u, 64 * u, 9 * u)) + bkKn(bkRR(x - 12 * u, gy - 103 * u, 24 * u, 15 * u, 5 * u))));
+    const top = Math.max(H * .06, gy - 160 * u), xd = n ? xs[n - 1] : W * .62, wd = bkC(xd, gy - 40 * u, 21 * u) + bkC(xd, gy - 40 * u, 4 * u) + bkL([xd - 21 * u, gy - 40 * u], [xd - 4 * u, gy - 40 * u]) + bkL([xd + 4 * u, gy - 40 * u], [xd + 21 * u, gy - 40 * u]);
+    D.push(bkKn(`M0 ${r1(gy - 30 * u)}Q${r1(W / 2)} ${r1(gy - 48 * u)} ${r1(W)} ${r1(gy - 30 * u)}V${H}H0Z`), `<path class="h" d="${wd}"/>`, bkLn(wd),
+      bkLn(`M${r1(W * .03)} ${r1(gy - 32 * u)}L${r1(W * .13)} ${r1(top)}Q${r1(W / 2)} ${r1(top - 12 * u)} ${r1(W * .87)} ${r1(top)}L${r1(W * .97)} ${r1(gy - 32 * u)}`
+        + bkL([W / 2, top - 6 * u], [W / 2, top + 6 * u])), bkKn(bkRR(W / 2 - 16 * u, top + 6 * u, 32 * u, 9 * u, 4 * u)));
+  }
+  if (conSillas) xs.forEach((x, i) => { if (gente[i].pose === 'sentado') A.push(bkSilla(x, gy, P)); });
+  if (atras) A.push(bkAncla(ancla, ax, gy, P, aw));
+  // Las personas: la cabeza lleva su color, el mismo que en el guion
+  gente.forEach((p, i) => {
+    const it = lleva[i], mano = it === 'celular' ? 'cara' : p.pose === 'saludando' ? 'arriba' : it ? 'tener' : '';
+    const fg = bkPersona(xs[i], gy, P, p.pose, mano, n > 1 && i === n - 1 && p.pose !== 'caminando' ? -1 : 1);
+    const hc = `cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"`;
+    let s = `<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" ${hc}/><circle ${hc} style="fill:${spkC(p.n)}"/>`;
+    if (it) { const d = bkItem(it, fg.hand[0], fg.hand[1], P); s += `<path class="h2" d="${d}"/>` + bkKn(d); }
+    Q.push(`<g>${s}</g>`);
+  });
+  if (adelante) {
+    D.push(bkAncla(ancla, W / 2, gy, P, aw));
+    const t = gy - 42 * u, sobre = [cosas.includes('notebook') ? 'notebook' : '', ...sobra].filter(Boolean).slice(0, 3);
+    sobre.forEach((k, i) => {
+      const x = n ? xs[i % n] + (i % 2 ? -1 : 1) * (i >= n ? 30 : 17) * u : W / 2 + (i - (sobre.length - 1) / 2) * 30 * u;
+      D.push(bkKn(bkItem(k, x, k === 'notebook' ? t : t - 2 * u, P)));
+    });
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Boceto de la escena">`
+    + `<g class="f">${F.join('')}</g><g class="pa">${Pa.join('')}</g><g class="s">${S.join('')}</g><g class="x">${X.join('')}</g>`
+    + `${A.join('')}${Q.join('')}${D.join('')}</svg>`;
+}
+const fmtBk = f => f === '16:9' ? 'h' : f === '9:16' ? 'v' : 's';
+function bocetoHTML(g, e){
+  if (e.tomas.length && e.tomas.every(t => { const p = byId(g.planos, t.plano); return p && NO_SE_GRABA.includes(p.enc); })) return '';   // gráfica o archivo: no hay nada que dibujar
+  const b = limpiaBoceto(e.boceto) || bocetoAuto(g, e);
+  if (!b) return '';
+  const who = b.gente.slice(0, b.fondo === 'auto' ? 2 : 5).map(p => `<span class="esc__p" style="--c:${spkC(p.n)}">${esc(p.n)}</span>`).join('');
+  return `<figure class="bk"><div class="bk__fr">${bocetoSVG(g, b, e.dn === 'NOCHE')}</div>${who ? `<figcaption class="bk__who">${who}</figcaption>` : ''}</figure>`;
+}
 function escenaCli(g, e, i, o){
   const w = lugarOf(e), out = [];
   let aud = [], ult = '';
@@ -1555,11 +1968,13 @@ function escenaCli(g, e, i, o){
     String(audio || '').split('\n').forEach(l => { if (l.trim()) { aud.push(l); ult = ''; } });
   });
   soltar();
-  return `<section class="esc esc--cli" id="esc-${e.id}">
+  const bk = bocetoHTML(g, e);
+  return `<section class="esc esc--cli${bk ? ` esc--bk bk-${fmtBk(g.formato)}` : ''}" id="esc-${e.id}">
     <header class="esc__head">
       <div class="esc__num"><span class="lbl">Escena</span><b>${pad(i + 1)}</b></div>
       <div class="esc__titles"><h3 class="esc__t">${esc(e.titulo) || `Escena ${i + 1}`}</h3>${w ? `<div class="esc__w">${esc(w)}</div>` : ''}</div>
     </header>
+    ${bk}
     ${out.length ? `<div class="cuento">${out.join('')}</div>` : ''}
   </section>`;
 }
@@ -2205,6 +2620,16 @@ async function pdf(aud){
   const {g0, html} = guionPrintHTML(aud);
   // La tapa va sola, de borde a borde; el resto con márgenes, cortando entre líneas y no adentro de una toma
   const box = document.createElement('div'); box.innerHTML = html;
+  // El dibujo del PDF pinta un resaltado que ocupa dos renglones como un solo bloque, que tapa el texto de al lado:
+  // en el PDF se resalta palabra por palabra
+  box.querySelectorAll('mark').forEach(mk => {
+    const w = [];
+    mk.childNodes.forEach(nd => {
+      if (nd.nodeType !== 3) { w.push(nd.outerHTML); return; }
+      nd.textContent.split(/(\s+)/).forEach(t => { if (!t) return; if (/^\s+$/.test(t) && w.length) w[w.length - 1] += t; else w.push(esc(t)); });
+    });
+    const sp = document.createElement('span'); sp.innerHTML = w.map(t => `<mark class="mw">${t}</mark>`).join(''); mk.replaceWith(sp);
+  });
   const tapa = box.querySelector('.cover'); if (tapa) tapa.remove();
   const parts = [];
   if (tapa) parts.push({html: `<div class="doc doc--read">${tapa.outerHTML}</div>`, bg: '#ffffff', full: true});
