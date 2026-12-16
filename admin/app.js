@@ -1,10 +1,12 @@
-/* Admin — Christophe Mihura (chrismihura.com/admin: guiones y presupuestos)
+/* Admin — Christophe Mihura (chrismihura.com/admin: guiones, presupuestos y facturas)
    - Christophe entra con su cuenta de Google: escribe, organiza y comparte. Todo se guarda en
      Firebase (proyecto guiones-chrismihura), así la compu y el celular ven lo mismo.
    - Un cliente abre chrismihura.com/guiones/?g=<código>: ve solo su guion, sin cuenta y sin poder
      cambiarlo. Ese link se actualiza solo cada vez que Christophe cambia el guion.
    - Presupuestos: también solo para Christophe. Precio en dólares, se ve en pesos con el dólar
      blue del día y se descarga como PDF para mandarle al cliente.
+   - Facturas: para cobrar un trabajo ya hecho. Mismo armado que los presupuestos (y se guardan
+     con ellos), con la grabación cobrada por hora: cada hora empezada cuenta entera.
    - En la compu (localhost) con ?demo, o en el archivo de prueba: ejemplos guardados en el navegador. */
 (() => {
 'use strict';
@@ -446,7 +448,7 @@ function letters(g){
 }
 function speakers(g){
   const m = new Map(); let i = 0;
-  for (const e of g.escenas) for (const t of e.tomas) for (const l of String(t.audio || '').split('\n').map(parseLine)) {
+  for (const l of dialogs(g)) {
     if (l.k === 'dlg' || l.k === 'vo') {
       const name = l.who || 'Voz en off', k = name.toLowerCase();
       if (!m.has(k)) m.set(k, {name, c: SCOL[i++ % SCOL.length]});
@@ -561,6 +563,7 @@ const SOPI = {
 const ico = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const UI = {
   home:     '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+  fac:      '<path d="M6 3h12v18l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4L6 21z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/>',
   pres:     '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.7.8-2.7 1.9 0 2.7 5.6 1.4 5.6 4.4 0 1.2-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-3-1.5M12 6v1.7M12 16.1V18"/>',
   claq:     '<path d="M4 10h16v10H4z"/><path d="M4 10l-.6-3.2L18.6 4l.6 3.2z"/><path d="M8.2 5.9l2.2 3M13 5l2.2 3"/>',
   go:       '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -722,7 +725,7 @@ Reglas:
    - "lugar": dónde se graba, deducido de lo que cuenta el guion (ej.: si charlan sentados en un banco de plaza, "Plaza, banco"). Dejalo vacío solo si no hay ninguna pista.
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
-12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
+12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
 13. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"?
 
 Datos del guion:
@@ -860,6 +863,19 @@ function applyOrg(g, list, res){
   });
   return done;
 }
+const palabras = s => normTxt(s).split(' ').filter(w => w.length > 2);
+// "Plaza, banco" = "Plaza con banco"; "Kook" = "Fiesta de Kook": si las palabras de uno están en el otro, es lo mismo
+function mismoLugar(a, b){
+  const A = palabras(a), B = palabras(b), [c, l] = A.length <= B.length ? [A, B] : [B, A];
+  return !!c.length && c.every(w => l.some(x => x.startsWith(w) || w.startsWith(x)));
+}
+function lugaresDe(g, list){
+  const L = g.necesitamos.lugares;
+  list.forEach(e => {
+    const t = cap(str(e.lugar)); if (!t || L.some(it => mismoLugar(it.t, t))) return;
+    L.push({id: uid(), t});
+  });
+}
 function personasDe(g){
   const have = g.necesitamos.personas.map(it => it.t.toLowerCase());
   return [...speakers(g).values()].map(s => s.name).filter(n => !/^voz en off$/i.test(n) && !have.some(h => h.includes(n.toLowerCase())));
@@ -910,6 +926,7 @@ async function organizar(todo){
   const resto = list.filter(e => !done.has(e.id));
   if (resto.length) applyOrg(g, resto, {escenas: local.escenas.filter(x => resto.some(e => e.id === x.clave)), planos: local.planos, necesitamos: {}});
   personasDe(g).forEach(nm => g.necesitamos.personas.push({id: uid(), t: nm}));
+  lugaresDe(g, list);
   pruneUnused(g); touch(g);
   ORG = null; closeBusy();
   S.view = 'guion'; S.verCliente = false; render(); scrollTo({top: 0});
@@ -1505,11 +1522,26 @@ function rodajeHTML(g){
 function vRodaje(g){ return `<article class="doc doc--narrow">${rodajeHTML(g)}</article>`; }
 
 /* ---- Libretos ---- */
+/* Todo lo que se dice, en orden, escena por escena: el machete para pasarle la letra a cada actor.
+   Sale de las tomas; si una escena todavía no está organizada (o cambió el texto después), sale de
+   lo que escribiste. También toma los diálogos que quedaron en "lo que se ve" por error. */
+const habla = l => (l.k === 'dlg' || l.k === 'vo' || l.k === 'q') && String(l.body).trim();
 function dialogs(g){
   const out = [];
-  g.escenas.forEach((e, ei) => e.tomas.forEach(t => String(t.audio || '').split('\n').map(parseLine).forEach(l => {
-    if ((l.k === 'dlg' || l.k === 'vo' || l.k === 'q') && l.body.trim()) out.push({e, ei, k: l.k, who: l.k === 'q' ? 'Pregunta' : (l.who || 'Voz en off'), body: l.body});
-  })));
+  const add = (e, ei, l) => out.push({e, ei, k: l.k, who: l.k === 'q' ? 'Pregunta' : (l.who || 'Voz en off'), body: l.body});
+  g.escenas.forEach((e, ei) => {
+    const viejo = !e.tomas.length || (e.org && e.org !== hash(e.borrador));
+    if (viejo) { String(e.borrador || '').split('\n').map(parseLine).filter(habla).forEach(l => add(e, ei, l)); return; }
+    e.tomas.forEach(t => {
+      const au = String(t.audio || '').split('\n').map(parseLine).filter(habla);
+      const ya = new Set(au.map(l => normTxt(unq(l.body))));
+      String(t.video || '').split('\n').forEach(v => {
+        const d = dashLine(v), l = parseLine(d);
+        if (habla(l) && (d !== v.trim() || /^["“«]/.test(String(l.body).trim())) && !ya.has(normTxt(unq(l.body)))) add(e, ei, l);
+      });
+      au.forEach(l => add(e, ei, l));
+    });
+  });
   return out;
 }
 function libLine(x, o){
@@ -1551,12 +1583,13 @@ function listHTML(){
   if (!list.length) return `<p class="side__empty">Nada con “${esc(S.q)}”.</p>`;
   return list.map(g => `<button class="gi ${g.id === S.cur ? 'on' : ''}" data-act="open" data-id="${g.id}"><span class="gi__cli">${esc(g.cliente || 'Sin cliente')}</span><span class="gi__tit">${esc(g.titulo || 'Sin título')}</span><span class="gi__meta">${esc(g.tipo)} · ${ago(g.editado)}</span></button>`).join('');
 }
+const SECC = {guiones: ['Guiones', 'guion', 'Nuevo guion'], pres: ['Presupuestos', 'presupuesto', 'Nuevo presupuesto'], fac: ['Facturas', 'factura', 'Nueva factura']};
 function sideHTML(){
-  const P = S.modo === 'pres';
-  return `<div class="side__brand"><button class="side__home" data-act="inicio" title="Volver al inicio">${WM}<span class="side__app">${P ? 'Presupuestos' : 'Guiones'}</span></button>
+  const P = PM(), X = SECC[S.modo] || SECC.guiones;
+  return `<div class="side__brand"><button class="side__home" data-act="inicio" title="Volver al inicio">${WM}<span class="side__app">${X[0]}</span></button>
       <button class="ico side__inicio" data-act="inicio" aria-label="Volver al inicio" title="Volver al inicio">${ico(UI.home)}</button></div>
-    <nav class="seg side__modo" aria-label="Sección"><button class="${P ? '' : 'on'}" data-act="modo" data-m="guiones">Guiones</button><button class="${P ? 'on' : ''}" data-act="modo" data-m="pres">Presupuestos</button></nav>
-    <button class="btn-y side__new" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${P ? 'Nuevo presupuesto' : 'Nuevo guion'}</button>
+    <nav class="seg side__modo" aria-label="Sección">${Object.entries(SECC).map(([m, x]) => `<button class="${S.modo === m ? 'on' : ''}" data-act="modo" data-m="${m}">${x[0]}</button>`).join('')}</nav>
+    <button class="btn-y side__new" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${X[2]}</button>
     <input class="side__search" data-search placeholder="Buscar por cliente o ${P ? 'proyecto' : 'título'}" value="${esc(S.q)}" autocomplete="off" aria-label="Buscar">
     <nav class="side__list" id="side-list">${P ? listPHTML() : listHTML()}</nav>`;
 }
@@ -1595,11 +1628,13 @@ function welcomeHTML(){
 }
 /* Sección elegida pero nada abierto: en la compu se elige de la lista de la izquierda (en el celular se ve la lista) */
 function pickHTML(P){
-  if (!(P ? S.pres : S.guiones).length) return P ? presEmptyHTML() : welcomeHTML();
-  return `<div class="welcome welcome--in"><span class="side__app">${P ? 'Presupuestos' : 'Guiones'}</span>
-    <h1>Elegí un <i>${P ? 'presupuesto' : 'guion'}</i></h1>
-    <p>Abrilo desde la lista de la izquierda, o empezá uno nuevo.</p>
-    <div class="welcome__row"><button class="btn-y" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${P ? 'Nuevo presupuesto' : 'Nuevo guion'}</button></div></div>`;
+  if (!(P ? S.pres.filter(enModo) : S.guiones).length) return P ? presEmptyHTML() : welcomeHTML();
+  const X = P ? SECC[S.modo] : SECC.guiones, F = S.modo === 'fac';
+  return `<div class="welcome welcome--in"><span class="side__app">${X[0]}</span>
+    <h1>Elegí ${F ? 'una' : 'un'} <i>${X[1]}</i></h1>
+    <p>Abrila desde la lista de la izquierda, o empezá una nueva.</p>
+    <div class="welcome__row"><button class="btn-y" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${X[2]}</button></div></div>`
+    .replace('Abrila desde la lista de la izquierda, o empezá una nueva.', F ? 'Abrila desde la lista de la izquierda, o empezá una nueva.' : 'Abrilo desde la lista de la izquierda, o empezá uno nuevo.');
 }
 /* Inicio: lo primero que se ve al entrar */
 function inicioHTML(){
@@ -1608,14 +1643,15 @@ function inicioHTML(){
     return `<button class="ini__card" data-act="modo" data-m="${m}">
       <span class="ini__top"><span class="ini__ico">${ico(icon)}</span><span class="ini__n">${k}</span></span>
       <b>${t}</b><span class="ini__txt">${txt}</span>
-      <span class="ini__meta"><span>${k ? `Último: ${esc((m === 'pres' ? u.cliente || u.proyecto : u.cliente || u.titulo) || 'Sin nombre')} · ${ago(u.editado)}` : `Todavía no hay ${varios}`}</span>${ico(UI.go)}</span></button>`;
+      <span class="ini__meta"><span>${k ? `${m === 'fac' ? 'Última' : 'Último'}: ${esc((m === 'guiones' ? u.cliente || u.titulo : u.cliente || u.proyecto) || 'Sin nombre')} · ${ago(u.editado)}` : `Todavía no hay ${varios}`}</span>${ico(UI.go)}</span></button>`;
   };
   return `<div class="welcome ini">${WM}<span class="side__app">Admin</span>
     <h1>Hola, <i>Christophe</i></h1>
     <p>¿Qué querés armar hoy?</p>
     <div class="ini__cards">
       ${card('guiones', UI.claq, 'Guiones', 'La idea, las tomas y el rodaje, listos para compartir.', S.guiones, 'guiones')}
-      ${card('pres', UI.pres, 'Presupuestos', 'En dólares y en pesos con el dólar blue, en PDF.', S.pres, 'presupuestos')}
+      ${card('pres', UI.pres, 'Presupuestos', 'En dólares y en pesos con el dólar blue, en PDF.', S.pres.filter(p => !isF(p)), 'presupuestos')}
+      ${card('fac', UI.fac, 'Facturas', 'Para cobrar un trabajo ya hecho. El total se calcula solo.', S.pres.filter(isF), 'facturas')}
     </div>
     <div class="ini__foot"><a class="lnk" href="https://chrismihura.com">Ir a chrismihura.com</a>${S.user ? '<button class="lnk" data-act="logout">Cerrar sesión</button>' : ''}</div></div>`;
 }
@@ -1625,7 +1661,7 @@ function loadingHTML(){
 function landingHTML(){
   return `<div class="welcome">${WM}<span class="side__app">Admin</span>
     <h1>Guiones y <i>presupuestos</i></h1>
-    <p>Acá armo los guiones y presupuestos de mis trabajos. Si te pasaron el link de un guion, abrilo desde ahí.</p>
+    <p>Acá armo los guiones, presupuestos y facturas de mis trabajos. Si te pasaron el link de un guion, abrilo desde ahí.</p>
     <div class="welcome__row"><a class="btn-g" href="https://chrismihura.com">Ir a chrismihura.com</a></div>
     <button class="welcome__login" data-act="login">Entrar con Google</button></div>`;
 }
@@ -1649,7 +1685,7 @@ function render(){
     document.body.classList.remove('has-tabs', 'show-list', 'pres', 'fmt-h', 'fmt-s', 'fmt-v'); document.body.dataset.view = '';
     app.innerHTML = inicioHTML(); return;
   }
-  if (S.modo === 'pres') { renderPres(app); return; }
+  if (PM()) { renderPres(app); return; }
   document.body.classList.remove('pres');
   const g = cur();
   if (!g) {
@@ -1668,7 +1704,7 @@ function render(){
 }
 function setFmt(g){ document.body.classList.remove('fmt-h', 'fmt-s', 'fmt-v'); document.body.classList.add(fmtClass(g.formato)); }
 function renderMain(){
-  if (S.modo === 'pres' && !S.visor) return renderMainP();
+  if (PM() && !S.visor) return renderMainP();
   const g = cur(); if (!g || !$('#main')) return render();
   prep(g); setFmt(g);
   document.body.dataset.view = S.view;
@@ -1678,10 +1714,10 @@ function renderMain(){
 }
 function renderTop(){
   const t = $('#top'); if (!t) return;
-  if (S.modo === 'pres' && !S.visor) { const p = curP(); if (p) t.innerHTML = presTopHTML(p); return; }
+  if (PM() && !S.visor) { const p = curP(); if (p) t.innerHTML = presTopHTML(p); return; }
   const g = cur(); if (g) t.innerHTML = topHTML(g);
 }
-function renderSideList(){ const l = $('#side-list'); if (l) l.innerHTML = S.modo === 'pres' ? listPHTML() : listHTML(); }
+function renderSideList(){ const l = $('#side-list'); if (l) l.innerHTML = PM() ? listPHTML() : listHTML(); }
 function afterRender(){ $$('textarea').forEach(autosize); }
 function autosize(ta){
   if (!ta || CSS.supports('field-sizing', 'content')) return;
@@ -1739,12 +1775,17 @@ function moveIn(arr, id, dir){
   if (i < 0 || j < 0 || j >= arr.length) return false;
   [arr[i], arr[j]] = [arr[j], arr[i]]; return true;
 }
-function addItem(list, text){
-  const g = cur(); const t = cap(String(text || '').trim()); if (!t) return;
-  g.necesitamos[list].push({id: uid(), t}); touch(g);
-  refreshSheet();
-  focusSoon(`#modal [data-add="${list}"]`, 'nearest');
+const necLi = (list, it) => `<li><input class="in2" data-bind="n:${list}:${it.id}" value="${esc(it.t)}" autocomplete="off" aria-label="Cambiar"><button class="tbtn" data-act="del-item" data-list="${list}" data-item="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`;
+// Sin rearmar la ventana: así el botón Listo sigue en su lugar y el cursor queda donde estaba
+function addItem(list, text, foco = true){
+  const g = cur(); const t = cap(String(text || '').trim()); if (!g || !t || !g.necesitamos[list]) return;
+  const it = {id: uid(), t}; g.necesitamos[list].push(it); touch(g);
+  const inp = $(`#modal [data-add="${list}"]`);
+  if (inp) { inp.value = ''; const ul = inp.parentElement.querySelector('ul'); if (ul) ul.insertAdjacentHTML('beforeend', necLi(list, it)); }
+  if (foco && inp) inp.focus({preventScroll: true});
 }
+// Lo que quedó escrito en los "+ Agregar" al cerrar la ventana también se guarda
+function flushAdds(){ $$('#modal [data-add]').forEach(i => { if (i.value.trim()) addItem(i.dataset.add, i.value, false); }); }
 
 /* ================= Hojas (paneles), menú y avisos ================= */
 let SHEET = null;   // {type:'toma'|'esc'|'nec'|'share'|'new'|'menu'|'pdf', ...}
@@ -1758,6 +1799,7 @@ function openSheet(html, info, cls = ''){
 function closeSheet(){
   closePop();
   const m = $('#modal'); if (m.hidden) return;
+  if (SHEET && SHEET.type === 'nec') flushAdds();
   const was = SHEET; SHEET = null;
   m.hidden = true; m.innerHTML = '';
   document.body.classList.remove('sheet-open');
@@ -1879,7 +1921,7 @@ function escSheetHTML(g, escId){
 function necSheetHTML(g){
   return `${sheetHead('Para grabar', 'Lo que <i>necesitamos</i>')}
     <div class="nec-e">${NEC.map(n => `<div class="nec-e__col"><span class="lbl">${n.n}</span>
-      <ul>${g.necesitamos[n.id].map(it => `<li><input class="in2" data-bind="n:${n.id}:${it.id}" value="${esc(it.t)}" autocomplete="off"><button class="tbtn" data-act="del-item" data-list="${n.id}" data-item="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`).join('')}</ul>
+      <ul>${g.necesitamos[n.id].map(it => necLi(n.id, it)).join('')}</ul>
       <input class="in2 nec-e__add" data-add="${n.id}" placeholder="+ ${esc(n.ph)}" autocomplete="off" enterkeyhint="done"></div>`).join('')}</div>
     <div class="sh__foot"><span></span><button class="btn-y" data-act="close">Listo</button></div>`;
 }
@@ -1904,7 +1946,7 @@ function moreMenuHTML(g){
       <button data-act="dup-guion">Duplicar guion<span>Para usarlo de base.</span></button>
       <button data-act="theme">${S.theme === 'papel' ? 'Modo oscuro' : 'Modo claro'}<span>${S.theme === 'papel' ? 'Fondo negro, como tu página.' : 'Fondo color papel.'}</span></button>
       <hr>
-      <button data-act="backup">Copia de seguridad<span>Descarga un archivo con tus guiones y presupuestos.</span></button>
+      <button data-act="backup">Copia de seguridad<span>Descarga un archivo con tus guiones, presupuestos y facturas.</span></button>
       <button data-act="import">Importar una copia<span>Suma lo que haya en un archivo de copia.</span></button>
       ${S.user ? `<button data-act="logout">Cerrar sesión<span>${esc(S.user.email || 'Tu cuenta de Google')}</span></button>` : ''}
       <hr>
@@ -2067,7 +2109,34 @@ const PICO = {
   edicion:   '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5 20 18M8.2 15.5 20 6"/>',
   grabacion: '<rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/><circle cx="9.5" cy="12.5" r="2.4"/>',
 };
+/* Tarifa base: la hora de grabación vale USD 10 y se cobra cada hora empezada (20 minutos = 1 hora) */
+const TARIFA_HORA = 10;
 const curP = () => byId(S.pres, S.curP);
+/* Facturas: se guardan junto a los presupuestos (mismo lugar en Firebase), con kind 'fac' */
+const isF = p => !!p && p.kind === 'fac';
+const PM = () => S.modo === 'pres' || S.modo === 'fac';
+const enModo = p => isF(p) === (S.modo === 'fac');
+const usado = x => x.on !== false;
+/* Duración escrita como quieras: "2", "1,5", "1:20", "1 h 20", "40 min" → horas */
+function horasDe(v){
+  const s = String(v || '').toLowerCase().trim(); if (!s) return 0;
+  let m;
+  if ((m = s.match(/^(\d+)\s*:\s*(\d{1,2})$/))) return +m[1] + +m[2] / 60;
+  if ((m = s.match(/^(\d+)\s*h(?:s|oras?)?\s*(\d{1,2})\s*(?:m|min|mins|minutos?)?$/))) return +m[1] + +m[2] / 60;
+  const h = s.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hs|horas?)(?![a-z])/), mi = s.match(/(\d+)\s*(?:m|min|mins|minutos?)(?![a-z])/);
+  if (h || mi) return (h ? num(h[1]) : 0) + (mi ? +mi[1] / 60 : 0);
+  return num(s);
+}
+const cobradas = h => h > 0 ? Math.ceil(h - 1e-6) : 0;
+function fmtDur(h){
+  const t = Math.round(h * 60), hh = Math.floor(t / 60), mm = t % 60;
+  return [hh ? `${hh} h` : '', mm ? `${mm} min` : ''].filter(Boolean).join(' ') || '0 min';
+}
+const hTxt = n => `${n} ${n === 1 ? 'hora' : 'horas'}`;
+const porHora = p => TIPOP[p.tipo].grab && num(p.hora) > 0;
+// Con la hora de grabación aparte, el precio que escribís es el de la edición (en "solo grabación" no hay otro)
+const baseDe = (tipo, hora) => TIPOP[tipo].grab && num(hora) ? (TIPOP[tipo].edic ? 'Edición' : '') : TIPOP[tipo].base;
+const conBase = p => !porHora(p) || TIPOP[p.tipo].edic;
 const isP = id => String(id || '').startsWith('p-');
 const mkItems = arr => (Array.isArray(arr) ? arr : []).map(it => typeof it === 'string' ? {id: uid(), t: it} : Object.assign({id: uid()}, it, {t: String((it && it.t) || '')}));
 const hoyISO = () => new Date().toLocaleDateString('sv');
@@ -2076,15 +2145,18 @@ const up1 = s => String(s || '').trim().replace(/^([¿¡"“(]?)([a-záéíóú�
 function normalizeP(p){
   p = Object.assign({id: 'p-' + uid(), creado: Date.now(), editado: Date.now(), tipo: 'completo', cliente: '', proyecto: '', fecha: hoyISO(),
     rodaje: '', lugar: '', horas: '', validez: '7', intro: '', concepto: '', precio: '', extras: [], ent: [], grab: [], edic: [],
-    entrega: '', pago: '', notas: '', moneda: 'ars', cot: null}, p || {});
+    entrega: '', pago: '', notas: '', moneda: 'ars', cot: null, kind: '', numero: '', grabado: '', datos: '', pagada: false}, p || {});
   if (!TIPOP[p.tipo]) p.tipo = 'completo';
+  p.kind = p.kind === 'fac' ? 'fac' : '';
+  p.pagada = !!p.pagada;
+  p.hora = p.hora == null ? '' : String(p.hora);   // los presupuestos viejos no tienen la hora aparte: siguen igual
   ['ent', 'grab', 'edic'].forEach(k => { p[k] = mkItems(p[k]); });
   p.extras = (Array.isArray(p.extras) ? p.extras : []).map(x => Object.assign({id: uid(), t: '', usd: '', opc: false}, x));
   p.extras.forEach(x => { x.t = String(x.t || ''); x.usd = String(x.usd ?? ''); x.opc = !!x.opc; });
   delete p.redondeo; // ya no se elige: siempre al mil de abajo
   if (!MONEDA.some(m => m[0] === p.moneda)) p.moneda = 'ars';
   p.cot = p.cot && num(p.cot.v) ? {v: num(p.cot.v), fecha: str(p.cot.fecha), mano: !!p.cot.mano} : null;
-  ['cliente', 'proyecto', 'fecha', 'rodaje', 'lugar', 'horas', 'validez', 'intro', 'concepto', 'precio', 'entrega', 'pago', 'notas']
+  ['cliente', 'proyecto', 'fecha', 'rodaje', 'lugar', 'horas', 'validez', 'intro', 'concepto', 'precio', 'entrega', 'pago', 'notas', 'numero', 'grabado', 'datos']
     .forEach(k => { p[k] = p[k] == null ? '' : String(p[k]); });
   return p;
 }
@@ -2092,15 +2164,28 @@ function normalizeP(p){
    hay que escribir todo de nuevo. Lo que cambia con cada cliente (qué recibe y el precio) arranca
    limpio. El primero de cada tipo usa los valores de siempre. */
 function mkPres(tipo){
-  const prev = S.pres.filter(x => x.tipo === tipo).sort((a, b) => b.editado - a.editado)[0];
-  const base = {ent: PDEF.ent[tipo], grab: PDEF.grab, edic: PDEF.edic, horas: TIPOP[tipo].grab ? '2' : '', concepto: TIPOP[tipo].base,
+  const prev = S.pres.filter(x => x.tipo === tipo && !isF(x)).sort((a, b) => b.editado - a.editado)[0];
+  const base = {ent: PDEF.ent[tipo], grab: PDEF.grab, edic: PDEF.edic, horas: TIPOP[tipo].grab ? '2' : '', hora: String(TARIFA_HORA), concepto: baseDe(tipo, TARIFA_HORA),
     entrega: PDEF.entrega[tipo], pago: PDEF.pago};
   if (prev) Object.assign(base, {grab: prev.grab.map(x => x.t), edic: prev.edic.map(x => x.t), horas: prev.horas, validez: prev.validez,
     entrega: prev.entrega, pago: prev.pago, moneda: prev.moneda});
   return normalizeP(Object.assign({id: 'p-' + uid(), tipo, cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null}, base,
     {creado: Date.now(), editado: Date.now(), fecha: hoyISO()}));
 }
-function pickCurP(){ if (S.curP && !curP()) S.curP = null; }
+/* Factura de un trabajo ya hecho: el número sigue solo, y el equipo y los datos de pago salen de la última */
+const EQ_FIJO = ['Cámara Sony ZV-E10', 'Micrófono RØDE VideoMicro', 'Trípode'];
+function mkFac(tipo){
+  const facs = S.pres.filter(isF), prev = newest(facs), prevT = newest(facs.filter(x => x.tipo === tipo));
+  const nro = facs.reduce((a, x) => Math.max(a, parseInt(x.numero, 10) || 0), 0) + 1;
+  const eq = prev && prev.grab.length ? prev.grab.map(x => ({t: x.t, on: usado(x)}))
+    : PDEF.grab.map(t => ({t: t.replace(/\s*\(si es necesario\)/, ''), on: EQ_FIJO.includes(t)}));
+  return normalizeP({id: 'p-' + uid(), kind: 'fac', tipo, numero: String(nro).padStart(4, '0'), fecha: hoyISO(),
+    hora: String(TARIFA_HORA), horas: '', concepto: baseDe(tipo, TARIFA_HORA), grab: eq,
+    edic: prevT && prevT.edic.length ? prevT.edic.map(x => x.t) : PDEF.edic.filter(t => !/^hasta \d+ correcciones/i.test(t)),
+    ent: PDEF.ent[tipo], datos: prev ? prev.datos : '', moneda: prev ? prev.moneda : 'ars',
+    cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null, creado: Date.now(), editado: Date.now()});
+}
+function pickCurP(){ if (S.curP && (!curP() || !enModo(curP()))) S.curP = null; }
 
 /* ---- Dólar blue ---- */
 const DOLAR = {v: 0, fecha: '', at: 0, prom: null};
@@ -2134,7 +2219,7 @@ function fillCot(){
 }
 function onDolar(){
   fillCot();
-  if (S.modo !== 'pres' || S.visor) return;
+  if (!PM() || S.visor) return;
   const p = curP(); if (!p) return;
   const m = $('#pcot-meta'); if (m) m.innerHTML = cotMetaHTML(p);
   const i = $('input[data-pb="cotv"]'); if (i && !i.value && p.cot) i.value = p.cot.v;
@@ -2151,12 +2236,23 @@ const redondear = v => { const s = v >= 1000 ? 1000 : 100; return Math.floor(v /
 function calcP(p){
   const r = p.cot ? p.cot.v : 0;
   const line = usd => ({usd, ars: r && usd ? redondear(usd * r) : 0});
-  const base = line(num(p.precio));
+  const hs = porHora(p) ? cobradas(horasDe(p.horas)) : 0;
+  const grab = hs ? Object.assign(line(hs * num(p.hora)), {hs}) : null;   // la grabación: horas empezadas × la hora
+  const base = line(conBase(p) ? num(p.precio) : 0);
   const ex = p.extras.map(x => Object.assign({x}, line(num(x.usd))));
   const vis = ex.filter(e => e.x.t.trim() || e.usd);
-  const inc = vis.filter(e => !e.x.opc), opc = vis.filter(e => e.x.opc);
-  const total = inc.reduce((a, e) => ({usd: a.usd + e.usd, ars: a.ars + e.ars}), {usd: base.usd, ars: base.ars});
-  return {r, base, ex, inc, opc, total};
+  const inc = vis.filter(e => isF(p) || !e.x.opc), opc = isF(p) ? [] : vis.filter(e => e.x.opc);   // en una factura todo suma
+  const total = inc.reduce((a, e) => ({usd: a.usd + e.usd, ars: a.ars + e.ars}), {usd: base.usd + (grab ? grab.usd : 0), ars: base.ars + (grab ? grab.ars : 0)});
+  return {r, grab, base, ex, inc, opc, total};
+}
+/* Las líneas que ve el cliente: grabación (si va por hora), el precio y los adicionales */
+function lineasP(p, c){
+  const T = TIPOP[p.tipo], usdH = p.moneda !== 'ars' ? ` <small>${fmtUSD(num(p.hora))} la hora</small>` : '';
+  return [
+    c.grab ? [`Grabación · ${hTxt(c.grab.hs)}${usdH}`, c.grab] : null,
+    conBase(p) && (c.base.usd || !c.grab) ? [esc(up1(p.concepto) || baseDe(p.tipo, p.hora) || T.base), c.base] : null,
+    ...c.inc.map(e => [esc(up1(e.x.t) || 'Adicional'), e]),
+  ].filter(Boolean);
 }
 const fmtN = n => Math.round(n).toLocaleString('es-AR');
 const fmtARS = n => '$ ' + fmtN(n);
@@ -2168,8 +2264,8 @@ function monto(l, p){
   return fmtARS(l.ars) + (p.moneda === 'ambas' ? ` <small>${fmtUSD(l.usd)}</small>` : '');
 }
 function fmtHoras(h){
-  const n = num(h); if (!n) return '';
-  return `${String(h).trim().replace('.', ',')} ${n === 1 ? 'hora' : 'horas'}`;
+  const n = horasDe(h); if (!n) return '';
+  return Math.round(n * 60) % 60 ? fmtDur(n) : hTxt(Math.round(n));
 }
 const fechaLarga = d => d.toLocaleDateString('es-AR', {day: 'numeric', month: 'long', year: 'numeric'});
 
@@ -2182,15 +2278,15 @@ function presDocHTML(p){
     p.cliente.trim() ? ['Cliente', esc(p.cliente.trim())] : null,
     T.grab ? ['Rodaje', esc(up1(p.rodaje) || 'A definir')] : null,
     T.grab && p.lugar.trim() ? ['Lugar', esc(p.lugar.trim())] : null,
-    T.grab && num(p.horas) ? ['Duración', esc(fmtHoras(p.horas))] : null,
+    T.grab && horasDe(p.horas) ? ['Duración', esc(fmtHoras(p.horas))] : null,
   ].filter(Boolean);
   const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${esc(up1(x.t))}</li>`).join('');
   const ent = p.ent.filter(x => x.t.trim());
   const boxes = [
-    T.grab && (lis(p.grab) || num(p.horas)) ? `<div class="pp__box"><h3><span>Grabación</span>${num(p.horas) ? `<em>${esc(fmtHoras(p.horas))} de rodaje</em>` : ''}</h3>${lis(p.grab) ? `<ul class="pp__list">${lis(p.grab)}</ul>` : ''}</div>` : '',
+    T.grab && (lis(p.grab) || horasDe(p.horas)) ? `<div class="pp__box"><h3><span>Grabación</span>${horasDe(p.horas) ? `<em>${esc(fmtHoras(p.horas))} de rodaje</em>` : ''}</h3>${lis(p.grab) ? `<ul class="pp__list">${lis(p.grab)}</ul>` : ''}</div>` : '',
     T.edic && lis(p.edic) ? `<div class="pp__box"><h3><span>Edición</span></h3><ul class="pp__list">${lis(p.edic)}</ul></div>` : '',
   ].filter(Boolean);
-  const concepto = esc(up1(p.concepto) || T.base);
+  const lns = lineasP(p, c);
   const big = !c.total.usd ? '—' : p.moneda === 'usd' || !c.total.ars ? fmtUSD(c.total.usd) : fmtARS(c.total.ars);
   const sub = c.total.usd && c.total.ars && p.moneda === 'ambas' ? fmtUSD(c.total.usd) : '';
   const conds = [
@@ -2210,8 +2306,8 @@ function presDocHTML(p){
     ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluye</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : ''}">${boxes.join('')}</div></section>` : ''}
     <section class="pp__valor">
       <div class="pp__vl"><span class="pp__k">El valor</span>
-        ${c.inc.length ? `<div class="pp__lines"><div class="pp__ln"><span>${concepto}</span><b>${monto(c.base, p)}</b></div>${c.inc.map(e => `<div class="pp__ln"><span>${esc(up1(e.x.t) || 'Adicional')}</span><b>${monto(e, p)}</b></div>`).join('')}</div>`
-          : `<p class="pp__vc">${concepto}</p>`}
+        ${lns.length > 1 ? `<div class="pp__lines">${lns.map(([t, l]) => `<div class="pp__ln"><span>${t}</span><b>${monto(l, p)}</b></div>`).join('')}</div>`
+          : `<p class="pp__vc">${lns.length ? lns[0][0] : esc(T.base)}</p>`}
       </div>
       <div class="pp__vt"><span class="pp__k">Total</span><b>${big}</b>${sub ? `<small>${sub}</small>` : ''}</div>
       ${c.opc.length ? `<div class="pp__vo"><span class="pp__k">Opcionales: si los querés sumar</span>${c.opc.map(e => `<div class="pp__ln"><span>${esc(up1(e.x.t) || 'Adicional')}</span><b>+ ${monto(e, p)}</b></div>`).join('')}</div>` : ''}
@@ -2224,6 +2320,53 @@ function presDocHTML(p){
   </div>`;
 }
 
+/* ---- La factura que recibe el cliente ---- */
+function facDocHTML(p){
+  const T = TIPOP[p.tipo], c = calcP(p), real = T.grab ? horasDe(p.horas) : 0;
+  const emit = parseISO(p.fecha) || new Date(p.creado), gd = T.grab ? parseISO(p.grabado) : null;
+  const meta = [
+    p.cliente.trim() ? ['Cliente', esc(p.cliente.trim())] : null,
+    gd ? ['Grabación', esc(fechaLarga(gd))] : null,
+    T.grab && p.lugar.trim() ? ['Lugar', esc(p.lugar.trim())] : null,
+    real ? ['Duración', esc(fmtDur(real))] : null,
+  ].filter(Boolean);
+  const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${esc(up1(x.t))}</li>`).join('');
+  const eq = T.grab ? lis(p.grab.filter(usado)) : '', ed = T.edic ? lis(p.edic) : '';
+  const boxes = [
+    eq ? `<div class="pp__box"><h3><span>Equipo usado</span>${real ? `<em>${esc(fmtDur(real))} de grabación</em>` : ''}</h3><ul class="pp__list">${eq}</ul></div>` : '',
+    ed ? `<div class="pp__box"><h3><span>Edición</span></h3><ul class="pp__list">${ed}</ul></div>` : '',
+  ].filter(Boolean);
+  const ent = p.ent.filter(x => x.t.trim()), lns = lineasP(p, c), nro = p.numero.trim();
+  const big = !c.total.usd ? '—' : p.moneda === 'usd' || !c.total.ars ? fmtUSD(c.total.usd) : fmtARS(c.total.ars);
+  const sub = c.total.usd && c.total.ars && p.moneda === 'ambas' ? fmtUSD(c.total.usd) : '';
+  const conds = [
+    p.datos.trim() ? ['Datos para el pago', esc(p.datos.trim()).replace(/\n+/g, '<br>')] : null,
+    ['Estado', p.pagada ? 'Pagada. ¡Gracias!' : 'Pendiente de pago'],
+  ].filter(Boolean);
+  return `<div class="pp pp--fac" data-tipo="${p.tipo}">
+    <header class="pp__top">${WM}<div class="pp__ref"><span class="pp__k">Factura${nro ? ' N.º ' + esc(nro) : ''}</span><span>${esc(fechaLarga(emit))}</span>${p.pagada ? '<span class="pp__pagada">Pagada</span>' : ''}</div></header>
+    <section class="pp__hero">
+      <div class="pp__eyebrow"><i></i>${esc(T.n)}</div>
+      <h1 class="pp__title">${titleMix(p.proyecto.trim() || 'Factura')}</h1>
+      ${meta.length ? `<dl class="pp__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+    </section>
+    ${ent.length ? `<section class="pp__sec"><h2 class="pp__h">Lo que <i>recibiste</i></h2><ol class="pp__ent">${ent.map((x, i) => `<li><span>${pad(i + 1)}</span><b>${esc(up1(x.t))}</b></li>`).join('')}</ol></section>` : ''}
+    ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluyó</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : ''}">${boxes.join('')}</div></section>` : ''}
+    <section class="pp__valor">
+      <div class="pp__vl"><span class="pp__k">Detalle</span>
+        ${lns.length ? `<div class="pp__lines">${lns.map(([t, l]) => `<div class="pp__ln"><span>${t}</span><b>${monto(l, p)}</b></div>`).join('')}</div>` : `<p class="pp__vc">${esc(T.base)}</p>`}
+      </div>
+      <div class="pp__vt"><span class="pp__k">${p.pagada ? 'Total pagado' : 'Total a pagar'}</span><b>${big}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+    </section>
+    <section class="pp__sec pp__cond"><h2 class="pp__h">${p.pagada ? 'El <i>pago</i>' : 'Cómo <i>pagar</i>'}</h2>
+      <div class="pp__cg">${conds.map(([k, v]) => `<div><span class="pp__k">${k}</span><p>${v}</p></div>`).join('')}</div>
+      ${p.notas.trim() ? `<p class="pp__notas">${esc(up1(p.notas)).replace(/\n+/g, '<br>')}</p>` : ''}</section>
+    <div class="pp__gap"></div>
+    <footer class="pp__foot">${WM}<span>Edición y dirección audiovisual</span><span>chrismihura.com · @chrismihura</span></footer>
+  </div>`;
+}
+const docOf = p => isF(p) ? facDocHTML(p) : presDocHTML(p);
+
 /* ---- Armar ---- */
 const selP = (k, opts, val) => ddHTML(`data-pb="${k}"`, opts, val);
 const calcCell = (l, c) => c.r && l.usd ? '= ' + fmtARS(l.ars) : '';
@@ -2234,6 +2377,22 @@ function totalHTML(p, c = calcP(p)){
   const nota = Math.round(exacto) === c.total.ars ? '' : ` = ${fmtARS(exacto)}, redondeado`;
   return `<span class="lbl">Total</span><b>${fmtARS(c.total.ars)}</b><small>${fmtUSD(c.total.usd)} × ${fmtARS(c.r)}${nota}</small>`;
 }
+function cobTxt(p){
+  const n = horasDe(p.horas); if (!n) return '';
+  if (!porHora(p)) return fmtDur(n);
+  const hs = cobradas(n);
+  return `${fmtDur(n)} → se ${hs === 1 ? 'cobra' : 'cobran'} <b>${hTxt(hs)}</b> × ${fmtUSD(num(p.hora))} = <b>${fmtUSD(hs * num(p.hora))}</b>`;
+}
+const COB_AYUDA = 'Se cobra cada hora empezada: 20 minutos cuentan como 1 hora.';
+function horasHTML(p, lbl){
+  return `<div class="phoras"><label class="dato"><span>${lbl}</span><input data-pb="horas" value="${esc(p.horas)}" autocomplete="off" placeholder="Ej.: 1:20 o 40 min" aria-label="${lbl}"></label>
+    <p class="phoras__cob" id="horas-cob">${cobTxt(p) || COB_AYUDA}</p></div>`;
+}
+function grabCell(p, c){
+  if (!porHora(p)) return '<small>Poné lo que vale la hora.</small>';
+  if (!c.grab) return '<small>Falta cuánto duró.</small>';
+  return `${c.grab.hs} h = ${fmtUSD(c.grab.usd)}${c.r ? `<small>${fmtARS(c.grab.ars)}</small>` : ''}`;
+}
 function cotMetaHTML(p){
   const v = p.cot ? p.cot.v : 0;
   const cuando = p.cot ? (p.cot.mano ? 'Lo escribiste a mano' : `Venta · ${fmtCuando(p.cot.fecha) || 'sin fecha'}`) : 'No lo pude traer: escribilo a mano';
@@ -2243,7 +2402,7 @@ function cotMetaHTML(p){
 function plistHTML(p, k, h, sub, ph){
   return `<section class="pcard" id="pl-${k}">
     <div class="pcard__h"><h3>${h}</h3><span class="pcard__sub">${sub}</span></div>
-    ${k === 'grab' ? `<label class="dato pcard__horas"><span>Duración del rodaje</span><input data-pb="horas" value="${esc(p.horas)}" inputmode="decimal" autocomplete="off" placeholder="—" aria-label="Horas de grabación"><em>horas</em></label>` : ''}
+    ${k === 'grab' ? horasHTML(p, 'Duración del rodaje') : ''}
     <ul class="plist">${p[k].map(it => `<li><span class="plist__ck">${ico(UI.check)}</span><textarea class="in" rows="1" data-pb="it:${k}:${it.id}" aria-label="${esc(ph)}">${esc(it.t)}</textarea><button class="tbtn" data-act="p-del-item" data-l="${k}" data-i="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`).join('')}</ul>
     <input class="in2 plist__add" data-padd="${k}" placeholder="+ ${esc(ph)}" autocomplete="off" enterkeyhint="done" aria-label="Agregar">
   </section>`;
@@ -2252,20 +2411,25 @@ function valorHTML(p){
   const c = calcP(p), T = TIPOP[p.tipo];
   return `<section class="pcard pval" id="pval">
     <div class="pcard__h"><h3>El <i>valor</i></h3><span class="pcard__sub">Ponelo en dólares: aparece en pesos con el dólar blue, redondeado.</span></div>
-    <div class="pval__row">
-      <input class="in pval__t" data-pb="concepto" value="${esc(p.concepto)}" placeholder="${esc(T.base)}" autocomplete="off" aria-label="Qué se cobra">
+    ${T.grab ? `<div class="pval__row pval__row--h">
+      <span class="pval__t pval__lbl">Grabación<small>${COB_AYUDA}</small></span>
+      <label class="pval__usd"><span>USD</span><input data-pb="hora" value="${esc(p.hora)}" inputmode="decimal" placeholder="${TARIFA_HORA}" autocomplete="off" aria-label="Lo que vale la hora de grabación, en dólares"><em>/ hora</em></label>
+      <span class="pval__ars" id="ars-grab">${grabCell(p, c)}</span>
+    </div>` : ''}
+    ${conBase(p) ? `<div class="pval__row">
+      <input class="in pval__t" data-pb="concepto" value="${esc(p.concepto)}" placeholder="${esc(baseDe(p.tipo, p.hora) || T.base)}" autocomplete="off" aria-label="Qué se cobra">
       <label class="pval__usd"><span>USD</span><input data-pb="precio" value="${esc(p.precio)}" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Precio en dólares"></label>
       <span class="pval__ars" id="ars-base">${calcCell(c.base, c)}</span>
-    </div>
+    </div>` : ''}
     ${c.ex.map(e => { const x = e.x; return `<div class="pval__row pval__row--ex">
       <input class="in pval__t" data-pb="ex:${x.id}:t" value="${esc(x.t)}" placeholder="Ej.: Un video extra en vertical" autocomplete="off" aria-label="Adicional">
       <label class="pval__usd"><span>USD</span><input data-pb="ex:${x.id}:usd" value="${esc(x.usd)}" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Precio del adicional en dólares"></label>
       <span class="pval__ars" data-ars-ex="${x.id}">${calcCell(e, c)}</span>
-      <span class="pval__end"><label class="switch"><input type="checkbox" data-act-change="p-ex-opc" data-ex="${x.id}" ${x.opc ? 'checked' : ''}><span></span>Opcional</label>
+      <span class="pval__end">${isF(p) ? '' : `<label class="switch"><input type="checkbox" data-act-change="p-ex-opc" data-ex="${x.id}" ${x.opc ? 'checked' : ''}><span></span>Opcional</label>`}
       <button class="tbtn" data-act="p-ex-del" data-ex="${x.id}" aria-label="Quitar adicional">${ico(UI.close)}</button></span>
     </div>`; }).join('')}
     <button class="pval__add" data-act="p-ex-add">${ico(UI.plus)} Agregar un adicional</button>
-    ${p.extras.length ? '<p class="pval__hint">Los opcionales aparecen abajo del total, para que el cliente elija si los suma. No cuentan en el total.</p>' : ''}
+    ${p.extras.length && !isF(p) ? '<p class="pval__hint">Los opcionales aparecen abajo del total, para que el cliente elija si los suma. No cuentan en el total.</p>' : ''}
     <div class="pval__tot" id="ptotal">${totalHTML(p, c)}</div>
     <div class="pval__opts">
       <div class="pcot"><label class="dato"><span>Dólar blue</span><em>$</em><input data-pb="cotv" value="${p.cot ? esc(p.cot.v) : ''}" inputmode="decimal" placeholder="—" autocomplete="off" aria-label="Dólar blue en pesos"></label>
@@ -2274,13 +2438,52 @@ function valorHTML(p){
     </div>
   </section>`;
 }
+const TIPOF = {completo: 'Grabaste y editaste.', edicion: 'Editaste material del cliente.', grabacion: 'Grabaste y entregaste el material.'};
+const tiposHTML = (p, desc) => `<div class="ptipos" role="radiogroup" aria-label="Qué incluye">${Object.entries(TIPOP).map(([k, t]) => `<button class="ptipo ${p.tipo === k ? 'on' : ''}" role="radio" aria-checked="${p.tipo === k}" data-act="p-tipo" data-t="${k}">${ico(PICO[k])}<b>${esc(t.n)}</b><span>${esc(desc(k, t))}</span></button>`).join('')}</div>`;
+function grabCardF(p){
+  return `<section class="pcard" id="pl-grab">
+    <div class="pcard__h"><h3>La <i>grabación</i></h3><span class="pcard__sub">Cuánto duró y con qué equipo.</span></div>
+    ${horasHTML(p, 'Duración de la grabación')}
+    <p class="pcard__lbl">Equipo que usaste<span>Tildá lo que usaste: solo eso sale en la factura.</span></p>
+    <ul class="plist plist--ck">${p.grab.map(it => `<li class="${usado(it) ? '' : 'off'}"><label class="pck"><input type="checkbox" data-act-change="f-eq" data-i="${it.id}" ${usado(it) ? 'checked' : ''} aria-label="Lo usé"><span>${ico(UI.check)}</span></label><textarea class="in" rows="1" data-pb="it:grab:${it.id}" aria-label="Equipo">${esc(it.t)}</textarea><button class="tbtn" data-act="p-del-item" data-l="grab" data-i="${it.id}" aria-label="Quitar">${ico(UI.close)}</button></li>`).join('')}</ul>
+    <input class="in2 plist__add" data-padd="grab" placeholder="+ Agregar equipo" autocomplete="off" enterkeyhint="done" aria-label="Agregar equipo">
+  </section>`;
+}
+function vArmarF(p){
+  const T = TIPOP[p.tipo];
+  return `<article class="doc doc--write pform">
+    <header class="cab">
+      <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
+      <textarea class="in cab__tit" rows="1" data-pb="proyecto" placeholder="Qué video fue" aria-label="Nombre del trabajo">${esc(p.proyecto)}</textarea>
+      ${tiposHTML(p, k => TIPOF[k])}
+      <div class="datos pdatos">
+        <label class="dato"><span>Factura N.º</span><input data-pb="numero" value="${esc(p.numero)}" inputmode="numeric" autocomplete="off" placeholder="0001" aria-label="Número de factura"></label>
+        <label class="dato"><span>Fecha</span>${fechaHTML('data-pb="fecha"', p.fecha, 'Fecha de la factura')}</label>
+        ${T.grab ? `<label class="dato"><span>Se grabó el</span>${fechaHTML('data-pb="grabado"', p.grabado, 'Día de la grabación')}</label>
+        <label class="dato"><span>Lugar</span><input data-pb="lugar" value="${esc(p.lugar)}" placeholder="Opcional" autocomplete="off" spellcheck="false" aria-label="Lugar de la grabación"></label>` : ''}
+      </div>
+    </header>
+    ${T.grab ? grabCardF(p) : ''}
+    ${T.edic ? plistHTML(p, 'edic', 'La <i>edición</i>', 'Lo que hiciste en la edición.', 'Ej.: Subtítulos') : ''}
+    ${plistHTML(p, 'ent', 'Lo que <i>entregaste</i>', 'Lo que se llevó el cliente.', 'Ej.: 3 reels en vertical')}
+    ${valorHTML(p)}
+    <section class="pcard">
+      <div class="pcard__h"><h3>El <i>pago</i></h3><span class="pcard__sub">Para que el cliente sepa cómo pagarte.</span></div>
+      <label class="switch fpag"><input type="checkbox" data-act-change="f-pagada" ${p.pagada ? 'checked' : ''}><span></span>Ya me la pagaron</label>
+      <label class="fld"><span class="lbl">Datos para el pago</span><textarea class="in2" rows="1" data-pb="datos" placeholder="Ej.: Alias chris.mihura · Mercado Pago">${esc(p.datos)}</textarea></label>
+      <label class="fld"><span class="lbl">Notas</span><textarea class="in2" rows="1" data-pb="notas" placeholder="Opcional. Ej.: ¡Gracias por confiar en mi trabajo!">${esc(p.notas)}</textarea></label>
+    </section>
+    <div class="pform__end"><button class="btn-g" data-act="pview" data-v="ver">Ver cómo queda</button><button class="btn-y" data-act="pdf-p">${ico(UI.pdf)} Descargar PDF</button></div>
+  </article>`;
+}
 function vArmar(p){
+  if (isF(p)) return vArmarF(p);
   const T = TIPOP[p.tipo];
   return `<article class="doc doc--write pform">
     <header class="cab">
       <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
       <textarea class="in cab__tit" rows="1" data-pb="proyecto" placeholder="Nombre del proyecto" aria-label="Nombre del proyecto">${esc(p.proyecto)}</textarea>
-      <div class="ptipos" role="radiogroup" aria-label="Qué incluye">${Object.entries(TIPOP).map(([k, t]) => `<button class="ptipo ${p.tipo === k ? 'on' : ''}" role="radio" aria-checked="${p.tipo === k}" data-act="p-tipo" data-t="${k}">${ico(PICO[k])}<b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>
+      ${tiposHTML(p, (k, t) => t.d)}
       <div class="datos pdatos">
         <label class="dato"><span>Fecha</span>${fechaHTML('data-pb="fecha"', p.fecha, 'Fecha del presupuesto')}</label>
         ${T.grab ? `<label class="dato"><span>Rodaje</span><input data-pb="rodaje" value="${esc(p.rodaje)}" placeholder="A definir" autocomplete="off" spellcheck="false" aria-label="Fecha del rodaje"><button type="button" class="dato__cal" data-cal-txt aria-haspopup="dialog" aria-expanded="false" aria-label="Elegir el día del rodaje en el calendario">${ico(UI.cal)}</button></label>
@@ -2304,30 +2507,31 @@ function vArmar(p){
 }
 function vVer(p){
   return `<article class="doc pver">
-    <div class="note-bar"><p><b>Así lo recibe tu cliente.</b> Tocá <b>Descargar PDF</b> y, donde dice Destino, elegí <b>Guardar como PDF</b>.</p>
+    <div class="note-bar"><p><b>Así ${isF(p) ? 'la' : 'lo'} recibe tu cliente.</b> Tocá <b>Descargar PDF</b> y, donde dice Destino, elegí <b>Guardar como PDF</b>.</p>
       <button class="btn-y btn-sm" data-act="pdf-p">${ico(UI.pdf)} Descargar PDF</button></div>
-    <div class="pp-stage" id="pp-stage">${presDocHTML(p)}</div>
+    <div class="pp-stage" id="pp-stage">${docOf(p)}</div>
   </article>`;
 }
 function fitPreview(){
   const st = $('#pp-stage'); if (!st) return;
   st.style.setProperty('--k', Math.min(1, st.clientWidth / 794).toFixed(4));
 }
-addEventListener('resize', () => { if (S.modo === 'pres' && S.pview === 'ver') fitPreview(); });
+addEventListener('resize', () => { if (PM() && S.pview === 'ver') fitPreview(); });
 
 /* ---- Marco ---- */
 function listPHTML(){
-  const q = (S.q || '').toLowerCase().trim();
-  if (!S.pres.length) return '<p class="side__empty">Todavía no tenés presupuestos.</p>';
-  const list = [...S.pres].sort((a, b) => b.editado - a.editado).filter(p => !q || `${p.cliente} ${p.proyecto} ${TIPOP[p.tipo].n}`.toLowerCase().includes(q));
+  const q = (S.q || '').toLowerCase().trim(), F = S.modo === 'fac', mios = S.pres.filter(enModo);
+  if (!mios.length) return `<p class="side__empty">Todavía no tenés ${F ? 'facturas' : 'presupuestos'}.</p>`;
+  const list = [...mios].sort((a, b) => b.editado - a.editado).filter(p => !q || `${p.cliente} ${p.proyecto} ${TIPOP[p.tipo].n} ${p.numero}`.toLowerCase().includes(q));
   if (!list.length) return `<p class="side__empty">Nada con “${esc(S.q)}”.</p>`;
   return list.map(p => {
     const c = calcP(p), tot = !c.total.usd ? '' : c.total.ars && p.moneda !== 'usd' ? fmtARS(c.total.ars) : fmtUSD(c.total.usd);
-    return `<button class="gi ${p.id === S.curP ? 'on' : ''}" data-act="open-p" data-id="${p.id}"><span class="gi__cli">${esc(p.cliente || 'Sin cliente')}</span><span class="gi__tit">${esc(p.proyecto || 'Sin nombre')}</span><span class="gi__meta">${esc(TIPOP[p.tipo].n)}${tot ? ' · ' + tot : ''} · ${ago(p.editado)}</span></button>`;
+    const meta = F ? [p.numero.trim() ? 'N.º ' + p.numero.trim() : '', p.pagada ? 'Pagada' : 'Sin pagar', tot] : [TIPOP[p.tipo].n, tot];
+    return `<button class="gi ${p.id === S.curP ? 'on' : ''}" data-act="open-p" data-id="${p.id}"><span class="gi__cli">${esc(p.cliente || 'Sin cliente')}</span><span class="gi__tit">${esc(p.proyecto || 'Sin nombre')}</span><span class="gi__meta">${esc([...meta, ago(p.editado)].filter(Boolean).join(' · '))}</span></button>`;
   }).join('');
 }
 function presTopHTML(p){
-  return `<button class="ico top__back" data-act="lista" aria-label="Mis presupuestos">${ico(UI.back)}</button>
+  return `<button class="ico top__back" data-act="lista" aria-label="${isF(p) ? 'Mis facturas' : 'Mis presupuestos'}">${ico(UI.back)}</button>
     <div class="top__crumb"><span>${esc(p.cliente || 'Sin cliente')}</span><b>${esc(p.proyecto || 'Sin nombre')}</b></div>
     <nav class="seg">${PVIEWS.map(([v, n]) => `<button class="${S.pview === v ? 'on' : ''}" data-act="pview" data-v="${v}">${n}</button>`).join('')}</nav>
     <div class="top__right"><span class="save" id="save">Guardado</span>
@@ -2336,6 +2540,10 @@ function presTopHTML(p){
 }
 const presMainHTML = p => S.pview === 'ver' ? vVer(p) : vArmar(p);
 function presEmptyHTML(){
+  if (S.modo === 'fac') return `<div class="welcome welcome--in"><span class="side__app">Facturas</span>
+    <h1>Tu primera <i>factura</i></h1>
+    <p>Para cobrar un trabajo que ya hiciste. Elegís si fue grabación, edición o las dos, ponés cuánto duró la grabación y el equipo que usaste, y el total se calcula solo.</p>
+    <div class="welcome__row"><button class="btn-y" data-act="new-p">${ico(UI.plus)} Nueva factura</button></div></div>`;
   return `<div class="welcome welcome--in"><span class="side__app">Presupuestos</span>
     <h1>Tu primer <i>presupuesto</i></h1>
     <p>Elegí si es grabación y edición, solo edición o solo grabación. Ponés el precio en dólares y aparece en pesos con el dólar blue del día.</p>
@@ -2364,6 +2572,9 @@ function renderMainP(){
   afterRender(); fitPreview();
 }
 function newPHTML(){
+  if (S.modo === 'fac') return `${sheetHead('Nueva factura', '¿Qué <i>hiciste</i>?')}
+    <p class="sh__sub">El número se pone solo. Arranca con el equipo y los datos de pago de tu última factura. Todo se puede cambiar después.</p>
+    <div class="tpl-grid">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(TIPOF[k])}</span></button>`).join('')}</div>`;
   return `${sheetHead('Nuevo presupuesto', '¿Qué vas a <i>cotizar</i>?')}
     <p class="sh__sub">Arranca con el equipo y las condiciones de tu último presupuesto de ese tipo. Todo se puede cambiar después.</p>
     <div class="tpl-grid">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>`;
@@ -2372,13 +2583,13 @@ function morePHTML(p){
   return `${sheetHead('Opciones', esc(p.proyecto || 'Sin nombre'))}
     <div class="menu">
       <button data-act="pdf-p">Descargar PDF<span>Para mandarle al cliente.</span></button>
-      <button data-act="dup-p">Duplicar presupuesto<span>Para usarlo de base con otro cliente.</span></button>
+      <button data-act="dup-p">${isF(p) ? 'Duplicar factura<span>Para cobrar otro trabajo parecido. Sale con el número siguiente.</span>' : 'Duplicar presupuesto<span>Para usarlo de base con otro cliente.</span>'}</button>
       <button data-act="theme">${S.theme === 'papel' ? 'Modo oscuro' : 'Modo claro'}<span>${S.theme === 'papel' ? 'Fondo negro, como tu página.' : 'Fondo color papel. El PDF sale igual.'}</span></button>
       <hr>
-      <button data-act="backup">Copia de seguridad<span>Descarga un archivo con tus guiones y presupuestos.</span></button>
+      <button data-act="backup">Copia de seguridad<span>Descarga un archivo con tus guiones, presupuestos y facturas.</span></button>
       ${S.user ? `<button data-act="logout">Cerrar sesión<span>${esc(S.user.email || 'Tu cuenta de Google')}</span></button>` : ''}
       <hr>
-      <button class="danger" data-act="del-p">Borrar presupuesto</button>
+      <button class="danger" data-act="del-p">Borrar ${isF(p) ? 'factura' : 'presupuesto'}</button>
     </div>`;
 }
 
@@ -2389,18 +2600,26 @@ function setPBind(path, val){
   if (k === 'it') { const it = byId(p[a], b); if (it) it.t = val; }
   else if (k === 'ex') { const x = byId(p.extras, a); if (x) x[b] = val; }
   else if (k === 'cotv') { const v = num(val); p.cot = v ? {v, fecha: new Date().toISOString(), mano: true} : null; const m = $('#pcot-meta'); if (m) m.innerHTML = cotMetaHTML(p); }
+  else if (k === 'hora') {
+    const antes = conBase(p); p.hora = val;
+    if (antes !== conBase(p)) {   // en "solo grabación", con la hora aparte no hay otro precio: se rearma el valor
+      const box = $('#pval'); if (box) { box.outerHTML = valorHTML(p); const i = $('input[data-pb="hora"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    }
+  }
   else p[k] = val;
   if (k === 'cliente' || k === 'proyecto') {
     const c = $('.top__crumb'); if (c) { $('span', c).textContent = p.cliente || 'Sin cliente'; $('b', c).textContent = p.proyecto || 'Sin nombre'; }
   }
-  if (['precio', 'ex', 'cotv', 'moneda'].includes(k)) updCalc(p);
+  if (['precio', 'ex', 'cotv', 'moneda', 'horas', 'hora'].includes(k)) updCalc(p);
   touch(p);
-  if (['cliente', 'proyecto', 'precio', 'ex', 'cotv', 'moneda'].includes(k)) renderSideList();
+  if (['cliente', 'proyecto', 'precio', 'ex', 'cotv', 'moneda', 'horas', 'hora', 'numero'].includes(k)) renderSideList();
 }
 function updCalc(p){
   const c = calcP(p);
   const set = (sel, h) => { const el = $(sel); if (el) el.innerHTML = h; };
   set('#ars-base', calcCell(c.base, c));
+  set('#ars-grab', grabCell(p, c));
+  set('#horas-cob', cobTxt(p) || COB_AYUDA);
   c.ex.forEach(e => set(`[data-ars-ex="${e.x.id}"]`, calcCell(e, c)));
   set('#ptotal', totalHTML(p, c));
 }
@@ -2408,15 +2627,16 @@ function addPItem(k, text){
   const p = curP(); const t = String(text || '').trim(); if (!p || !t || !Array.isArray(p[k])) return;
   p[k].push({id: uid(), t: up1(t)}); touch(p);
   const box = $('#pl-' + k);
-  if (box) { const add = $('[data-padd]', box); if (add) add.value = ''; box.outerHTML = plistHTML(p, k, $('h3', box).innerHTML, $('.pcard__sub', box).textContent, (add && add.placeholder.replace(/^\+ /, '')) || ''); }
+  if (box && isF(p) && k === 'grab') box.outerHTML = grabCardF(p);
+  else if (box) { const add = $('[data-padd]', box); if (add) add.value = ''; box.outerHTML = plistHTML(p, k, $('h3', box).innerHTML, $('.pcard__sub', box).textContent, (add && add.placeholder.replace(/^\+ /, '')) || ''); }
   focusSoon(`[data-padd="${k}"]`, 'nearest');
 }
 function pdfPres(){
   const p = curP(); if (!p) return;
-  $('#print').innerHTML = presDocHTML(p);
+  $('#print').innerHTML = docOf(p);
   document.body.classList.add('print-pres');
   const old = document.title;
-  document.title = ['Presupuesto', p.cliente.trim(), p.proyecto.trim()].filter(Boolean).join(' · ');
+  document.title = [isF(p) ? ('Factura ' + p.numero.trim()).trim() : 'Presupuesto', p.cliente.trim(), p.proyecto.trim()].filter(Boolean).join(' · ');
   const done = () => { document.title = old; document.body.classList.remove('print-pres'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   closeSheet();
@@ -2463,7 +2683,7 @@ function onClick(ev){
     case 'esc-edit': snap(); openSheet(escSheetHTML(g, d.esc), {type: 'esc', esc: d.esc}); break;
     case 'esc-set': { const e = findEsc(g, SHEET.esc); if (!e) break; e[d.k] = e[d.k] === d.v ? '' : d.v; touch(g); refreshSheet(); break; }
     case 'nec-edit': snap(); openSheet(necSheetHTML(g), {type: 'nec'}); break;
-    case 'del-item': g.necesitamos[d.list] = g.necesitamos[d.list].filter(it => it.id !== d.item); touch(g); refreshSheet(); break;
+    case 'del-item': { g.necesitamos[d.list] = g.necesitamos[d.list].filter(it => it.id !== d.item); touch(g); const li = a.closest('li'); if (li) li.parentNode.removeChild(li); else refreshSheet(); break; }
     case 'toma-edit': snap(); openSheet(tomaSheetHTML(g, d.esc, d.toma), {type: 'toma', esc: d.esc, toma: d.toma, sigs: sigs(g)}); break;
     case 'add-toma': {
       const e = findEsc(g, d.esc); if (!e) break; snap();
@@ -2542,13 +2762,13 @@ function onClick(ev){
 
     /* Presupuestos */
     case 'modo':
-      S.modo = d.m === 'pres' ? 'pres' : 'guiones'; S.q = ''; savePref(); closeSheet(); render(); scrollTo({top: 0});
-      if (S.modo === 'pres' && !DOLAR.v) traerDolar().then(onDolar);
+      S.modo = d.m === 'pres' || d.m === 'fac' ? d.m : 'guiones'; S.q = ''; pickCurP(); savePref(); closeSheet(); render(); scrollTo({top: 0});
+      if (PM() && !DOLAR.v) traerDolar().then(onDolar);
       break;
     case 'open-p': S.curP = d.id; S.screen = 'doc'; savePref(); render(); scrollTo({top: 0}); break;
     case 'new-p': openSheet(newPHTML(), {type: 'new'}, 'sheet--wide'); break;
     case 'tpl-p': {
-      const p = mkPres(d.t); S.pres.unshift(p); S.curP = p.id; S.pview = 'armar'; S.screen = 'doc';
+      const p = S.modo === 'fac' ? mkFac(d.t) : mkPres(d.t); S.pres.unshift(p); S.curP = p.id; S.pview = 'armar'; S.screen = 'doc';
       closeSheet(); save(p.id); savePref(); render(); scrollTo({top: 0}); focusSoon('.cab__cli');
       if (!p.cot) traerDolar().then(onDolar);
       break; }
@@ -2560,9 +2780,9 @@ function onClick(ev){
       const old = p.tipo, sinTocar = (arr, def) => !arr.some(x => x.t.trim()) || arr.map(x => x.t.trim()).join('\n') === def.join('\n');
       if (sinTocar(p.ent, PDEF.ent[old])) p.ent = mkItems(PDEF.ent[d.t]);
       if (!p.entrega.trim() || p.entrega === PDEF.entrega[old]) p.entrega = PDEF.entrega[d.t];
-      if (!p.concepto.trim() || p.concepto === TIPOP[old].base) p.concepto = TIPOP[d.t].base;
+      if (!p.concepto.trim() || p.concepto === TIPOP[old].base || p.concepto === baseDe(old, p.hora)) p.concepto = baseDe(d.t, p.hora) || TIPOP[d.t].base;
       if (TIPOP[d.t].grab && !p.grab.length) p.grab = mkItems(PDEF.grab);
-      if (TIPOP[d.t].grab && !p.horas.trim()) p.horas = '2';
+      if (TIPOP[d.t].grab && !p.horas.trim() && !isF(p)) p.horas = '2';
       if (TIPOP[d.t].edic && !p.edic.length) p.edic = mkItems(PDEF.edic);
       p.tipo = d.t; touch(p); renderMainP(); renderSideList(); break; }
     case 'p-del-item': {
@@ -2596,14 +2816,15 @@ function onClick(ev){
       const p = curP(); if (!p) break;
       const c = normalizeP(Object.assign(clone(p), {id: 'p-' + uid(), proyecto: (p.proyecto || 'Sin nombre') + ' (copia)', creado: Date.now(), editado: Date.now(),
         fecha: hoyISO(), cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : p.cot}));
-      S.pres.unshift(c); S.curP = c.id; S.pview = 'armar'; closeSheet(); save(c.id); savePref(); render(); scrollTo({top: 0}); toast('Presupuesto duplicado'); break; }
+      if (isF(c)) { c.numero = mkFac(c.tipo).numero; c.pagada = false; c.grabado = ''; }
+      S.pres.unshift(c); S.curP = c.id; S.pview = 'armar'; closeSheet(); save(c.id); savePref(); render(); scrollTo({top: 0}); toast(isF(c) ? 'Factura duplicada' : 'Presupuesto duplicado'); break; }
     case 'del-p': {
       const p = curP(); if (!p) break;
       closeSheet();
       const copy = clone(p), idx = S.pres.indexOf(p);
       S.pres = S.pres.filter(x => x !== p); save(p.id);
       S.curP = null; pickCurP(); savePref(); render();
-      toast('Presupuesto borrado', 'Deshacer', () => { const r = normalizeP(copy); S.pres.splice(idx, 0, r); S.curP = r.id; save(r.id); render(); });
+      toast(isF(p) ? 'Factura borrada' : 'Presupuesto borrado', 'Deshacer', () => { const r = normalizeP(copy); S.pres.splice(idx, 0, r); S.curP = r.id; save(r.id); render(); });
       break; }
   }
 }
@@ -2621,6 +2842,12 @@ function onChange(ev){
   if (t.tagName === 'SELECT' && t.dataset.bind && !S.visor) { setBind(t.dataset.bind, t.value); return; }
   if (t.tagName === 'SELECT' && t.dataset.pb) { setPBind(t.dataset.pb, t.value); return; }
   if (t.dataset.padd) { if (t.value.trim()) addPItem(t.dataset.padd, t.value); return; }
+  if (t.dataset.add && !S.visor) { if (t.value.trim()) addItem(t.dataset.add, t.value, false); return; }
+  if (t.dataset.actChange === 'f-eq') {
+    const p = curP(), x = p && byId(p.grab, t.dataset.i); if (!x) return;
+    x.on = t.checked; touch(p); const li = t.closest('li'); if (li) li.classList.toggle('off', !t.checked); return;
+  }
+  if (t.dataset.actChange === 'f-pagada') { const p = curP(); if (!p) return; p.pagada = t.checked; touch(p); renderSideList(); return; }
   if (t.dataset.actChange === 'p-ex-opc') {
     const p = curP(), x = p && byId(p.extras, t.dataset.ex); if (!x) return;
     x.opc = t.checked; touch(p); updCalc(p); renderSideList(); return;
@@ -2640,11 +2867,11 @@ function onKey(ev){
   if (ev.key === 'Escape') {
     if (ORG) return;
     if (!$('#modal').hidden) { closeSheet(); return; }
-    if (S.screen === 'lista' && (S.modo === 'pres' ? curP() : cur())) { S.screen = 'doc'; document.body.classList.remove('show-list'); }
+    if (S.screen === 'lista' && (PM() ? curP() : cur())) { S.screen = 'doc'; document.body.classList.remove('show-list'); }
     return;
   }
   if (S.visor) { if (mod && ev.key.toLowerCase() === 'p') { ev.preventDefault(); pdf(S.visor.aud); } return; }
-  if (S.modo === 'pres') {
+  if (PM()) {
     if (t.dataset.padd && ev.key === 'Enter') { ev.preventDefault(); addPItem(t.dataset.padd, t.value); return; }
     if (mod && ev.key.toLowerCase() === 'p' && curP()) { ev.preventDefault(); pdfPres(); return; }
     if (t.matches('.cab__cli') && ev.key === 'Enter') { ev.preventDefault(); $('.cab__tit')?.focus(); return; }
@@ -2788,9 +3015,9 @@ function startDB(){
     fillCot();
     if (!S.ready || S.visor) return;
     if (S.modo === 'inicio') { render(); return; }
-    if (S.modo !== 'pres') return;
+    if (!PM()) return;
     const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, select');
-    if (S.curP && !curP()) { S.curP = null; render(); return; }
+    if (S.curP && (!curP() || !enModo(curP()))) { S.curP = null; render(); return; }
     if (!curP()) { if (typing || SHEET) renderSideList(); else render(); return; }
     if (!$('#top')) { render(); return; }
     renderSideList();
