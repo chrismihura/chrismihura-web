@@ -1,4 +1,4 @@
-/* Guiones — Christophe Mihura (chrismihura.com/guiones)
+/* Admin — Christophe Mihura (chrismihura.com/admin: guiones y presupuestos)
    - Christophe entra con su cuenta de Google: escribe, organiza y comparte. Todo se guarda en
      Firebase (proyecto guiones-chrismihura), así la compu y el celular ven lo mismo.
    - Un cliente abre chrismihura.com/guiones/?g=<código>: ve solo su guion, sin cuenta y sin poder
@@ -1159,9 +1159,9 @@ function loadingHTML(){
   return `<div class="welcome">${WM}<span class="side__app">Guiones</span><p class="loading">${esc(S.loadNote || (S.auth === 'dentro' ? 'Abriendo tus guiones…' : 'Cargando…'))}</p></div>`;
 }
 function landingHTML(){
-  return `<div class="welcome">${WM}<span class="side__app">Guiones</span>
-    <h1>Guiones de <i>rodaje</i></h1>
-    <p>Acá se abren los guiones que comparto con clientes y equipos. Si te pasaron un link, abrilo desde ahí.</p>
+  return `<div class="welcome">${WM}<span class="side__app">Admin</span>
+    <h1>Guiones y <i>presupuestos</i></h1>
+    <p>Acá armo los guiones y presupuestos de mis trabajos. Si te pasaron el link de un guion, abrilo desde ahí.</p>
     <div class="welcome__row"><a class="btn-g" href="https://chrismihura.com">Ir a chrismihura.com</a></div>
     <button class="welcome__login" data-act="login">Entrar con Google</button></div>`;
 }
@@ -1445,7 +1445,8 @@ function slim(g){
 }
 /* Links cortos y vivos: chrismihura.com/guiones/?g=<código>. El código es largo y al azar,
    así nadie adivina el link de otro guion. */
-const linkBase = () => LOCAL && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE;
+// El panel vive en /admin, pero los links de clientes siguen siendo /guiones/?g=<código>
+const linkBase = () => LOCAL && /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/admin\/(index\.html)?$/, 'guiones/') : SITE;
 const linkURL = id => linkBase() + '?g=' + id;
 function newLinkId(){ const a = new Uint8Array(12); crypto.getRandomValues(a); return b64u(a); }
 function ensureLink(g, aud){
