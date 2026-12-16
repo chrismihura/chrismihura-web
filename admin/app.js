@@ -2152,6 +2152,9 @@ async function startFirebase(){
     }
     S.user = user; S.auth = 'dentro'; S.ready = false; S.loadNote = ''; render();
     startDB(); startAppCheck(); traerDolar().then(onDolar);
+    // La sesión queda guardada en este navegador hasta tocar "Cerrar sesión". Esto le pide al navegador
+    // que no borre esos datos por su cuenta cuando necesita lugar.
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}
   });
 }
 /* App Check: le prueba a Google que el pedido sale de chrismihura.com (lo exige Organizar) */
