@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Datos para pagar · Christophe Mihura</title>
+<meta name="description" content="Datos para pagarle a Christophe Mihura, edición y dirección audiovisual.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0a07">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='40' fill='%23FFD600'%3ECm%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Página que abre el cliente desde la factura (PDF): copia el alias, el CVU o el monto con un toque.
+   También sirve sola: chrismihura.com/pago muestra los datos para pagarte. */
+:root{--bg:#0b0a07;--c:#f6eed8;--c2:rgba(246,238,216,.7);--c3:rgba(246,238,216,.48);--l:rgba(246,238,216,.14);--y:#ffd600;
+  --serif:"EB Garamond",Georgia,serif;--sans:"Montserrat",system-ui,sans-serif;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--c);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;
+  background-image:radial-gradient(ellipse 90% 60% at 100% 0%,#2c2204,transparent 65%)}
+main{max-width:460px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.wm{font-family:var(--serif);font-size:25px;letter-spacing:-.04em;line-height:1;white-space:nowrap}
+.wm i{color:var(--y)}
+.k{font-size:10px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--c3)}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+header .k{color:var(--y)}
+h1{font-family:var(--serif);font-weight:400;font-size:52px;line-height:.95;letter-spacing:-.05em;margin:34px 0 8px}
+h1 i{color:var(--y)}
+.sub{margin:0 0 24px;color:var(--c2);font-size:13.5px}
+.card{position:relative;border:1px solid var(--l);border-radius:22px;padding:16px 16px 16px 18px;margin-bottom:10px;background:rgba(246,238,216,.035);
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;transition:border-color .3s,background .3s}
+.card.pide{border-color:var(--y);background:rgba(255,214,0,.07)}
+.card .k{grid-column:1/-1}
+.v{font-family:var(--serif);font-size:27px;letter-spacing:-.02em;line-height:1.1;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.v.num{font-family:var(--sans);font-size:17px;font-weight:600;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.total{background:var(--y);color:#0b0a07;border-color:var(--y)}
+.total .k{color:rgba(11,10,7,.58)}
+.total .v{font-size:40px;letter-spacing:-.04em}
+button{font:inherit;cursor:pointer;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 18px;border-radius:30px;
+  font-size:13px;font-weight:700;background:var(--y);color:#0b0a07;white-space:nowrap;transition:transform .12s var(--ease),background .2s,color .2s}
+button:active{transform:scale(.96)}
+button svg{width:17px;height:17px;flex:none}
+.total button{background:#0b0a07;color:var(--y)}
+button.ok{background:var(--c);color:#0b0a07}
+.total button.ok{background:#0b0a07;color:var(--c)}
+button:focus-visible{outline:2px solid var(--c);outline-offset:3px}
+.nada{color:var(--c2);font-size:14px}
+footer{margin-top:auto;padding-top:28px;display:flex;justify-content:space-between;gap:10px;font-size:11px;color:var(--c3)}
+footer a{color:inherit}
+.aviso{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--c);color:#0b0a07;
+  padding:11px 18px;border-radius:30px;font-size:13px;font-weight:700;pointer-events:none;transition:opacity .25s,transform .35s var(--ease)}
+.aviso.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:380px){h1{font-size:44px}.v{font-size:24px}.v.num{font-size:15px}.card{grid-template-columns:minmax(0,1fr)}.card button{width:100%}}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<main>
+  <header><span class="wm">Christophe <i>Mihura</i></span><span class="k" id="ref"></span></header>
+  <h1>Datos para <i>pagar</i></h1>
+  <p class="sub" id="sub">Tocá el botón y el dato queda copiado, listo para pegar en tu banco o billetera.</p>
+  <div id="datos"></div>
+  <footer><span>Edición y dirección audiovisual</span><a href="https://chrismihura.com">chrismihura.com</a></footer>
+</main>
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+<script>
+(function(){
+  'use strict';
+  // Tus datos viven acá (y en admin/app.js, constante PAGO): si cambian, hay que cambiarlos en los dos.
+  // El link de la factura solo trae cuál copiar (k), el monto (m) y el número (n), nunca la cuenta:
+  // así nadie puede armar un link de chrismihura.com que muestre otra cuenta.
+  var PAGO = {alias: 'cyss.mp', cvu: '0000003100009296891417'};
+  var q = new URLSearchParams(location.hash.slice(1));
+  var alias = PAGO.alias, cvu = PAGO.cvu, monto = (q.get('m') || '').replace(/\D/g, '').slice(0, 12), nro = (q.get('n') || '').replace(/[^\w-]/g, '').slice(0, 12), pide = q.get('k');
+  var esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>';
+  var OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+  if (nro) document.getElementById('ref').textContent = 'Factura N.º ' + nro;
+  var cards = [];
+  if (monto) cards.push({id: 'm', k: 'Total a pagar', v: '$ ' + Number(monto).toLocaleString('es-AR'), copia: monto, btn: 'Copiar monto', cls: 'total'});
+  if (alias) cards.push({id: 'a', k: 'Alias', v: alias, copia: alias, btn: 'Copiar alias'});
+  if (cvu) cards.push({id: 'c', k: 'CVU', v: cvu, copia: cvu, btn: 'Copiar CVU', num: true});
+  var box = document.getElementById('datos');
+  if (!alias && !cvu) { // por si algún día se vacían los datos
+    document.getElementById('sub').style.display = 'none';
+    box.innerHTML = '<p class="nada">Este link no trae los datos. Pedíselos a Christophe por mensaje.</p>';
+    return;
+  }
+  box.innerHTML = cards.map(function(x){
+    return '<div class="card ' + (x.cls || '') + (pide === x.id ? ' pide' : '') + '" id="card-' + x.id + '"><span class="k">' + esc(x.k) + '</span>'
+      + '<span class="v' + (x.num ? ' num' : '') + '">' + esc(x.v) + '</span>'
+      + '<button type="button" data-i="' + x.id + '">' + ICO + '<span>' + esc(x.btn) + '</span></button></div>';
+  }).join('');
+  var aviso = document.getElementById('aviso'), tA;
+  function avisar(t){ aviso.textContent = t; aviso.classList.add('on'); clearTimeout(tA); tA = setTimeout(function(){ aviso.classList.remove('on'); }, 2200); }
+  function copiarViejo(t){
+    var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); return ok;
+  }
+  function copiar(t){
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).then(function(){ return true; }, function(){ return copiarViejo(t); });
+    return Promise.resolve(copiarViejo(t));
+  }
+  function listo(b, x){
+    b.classList.add('ok'); b.innerHTML = OK + '<span>¡Copiado!</span>';
+    avisar(x.k === 'Total a pagar' ? 'Monto copiado' : x.k + ' copiado');
+    clearTimeout(b._t); b._t = setTimeout(function(){ b.classList.remove('ok'); b.innerHTML = ICO + '<span>' + esc(x.btn) + '</span>'; }, 2400);
+  }
+  box.addEventListener('click', function(ev){
+    var b = ev.target.closest('button[data-i]'); if (!b) return;
+    var x = cards.filter(function(c){ return c.id === b.dataset.i; })[0]; if (!x) return;
+    copiar(x.copia).then(function(ok){ if (ok) listo(b, x); else avisar('No se pudo copiar: mantené apretado el dato y copialo'); });
+  });
+  // Si vino desde "Copiar alias" o "Copiar CVU" de la factura, lo deja a mano y prueba copiarlo solo
+  // (algunos navegadores no dejan copiar sin un toque: ahí queda el botón resaltado)
+  var pedido = document.getElementById('card-' + pide);
+  if (pedido) {
+    pedido.scrollIntoView({block: 'center'});
+    var bP = pedido.querySelector('button'), xP = cards.filter(function(c){ return c.id === pide; })[0];
+    if (bP && xP && navigator.clipboard && window.isSecureContext && document.hasFocus())
+      navigator.clipboard.writeText(xP.copia).then(function(){ listo(bP, xP); }, function(){});
+  }
+})();
+</script>
+</body>
+</html>

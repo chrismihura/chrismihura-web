@@ -781,6 +781,12 @@ body.paper .ptipo.on svg{color:var(--acc)}
 .plist--ck li.off .in{color:var(--ink3)}
 /* Pago de la factura */
 .fpag{margin:0 0 6px}
+.fpago{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;margin:4px 0 14px;transition:opacity .2s}
+.fpago>div{display:flex;flex-direction:column;gap:3px;min-width:0;padding:11px 14px;border:1px solid var(--line2);border-radius:14px;background:var(--card)}
+.fpago b{font-family:var(--serif);font-weight:500;font-size:21px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
+.fpago b.num{font-family:var(--sans);font-size:14.5px;font-weight:600;letter-spacing:.03em;font-variant-numeric:tabular-nums;line-height:1.5}
+.fpago.off{opacity:.45}
+@media (max-width:560px){.fpago{grid-template-columns:minmax(0,1fr)}}
 .pval__lbl{display:flex;flex-direction:column;gap:2px;line-height:1.15}
 .pval__lbl small{font-family:var(--sans);font-size:11.5px;letter-spacing:0;color:var(--ink3)}
 .pval__usd em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3);white-space:nowrap}
@@ -890,6 +896,14 @@ body.paper .pp-stage .pp{box-shadow:0 30px 70px -30px rgba(60,40,0,.55)}
 .pp__cg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 26px}
 .pp__cg>div{border-top:1px solid var(--l);padding-top:10px}
 .pp__cg p{margin:5px 0 0;font-family:var(--serif);font-size:15.5px;line-height:1.35;letter-spacing:-.005em}
+.pp__pago{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin:0 0 18px}
+.pp__dp{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;padding:13px 14px 13px 16px;border:1px solid var(--l);border-radius:14px;background:#15120b}
+.pp__dp .pp__k{grid-column:1/-1}
+.pp__dp b{font-family:var(--serif);font-weight:500;font-size:22px;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
+.pp__dp b.num{font-family:var(--sans);font-size:13.5px;font-weight:600;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.pp__copy{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:20px;background:var(--y);color:#0b0a07 !important;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.pp__copy svg{width:13px;height:13px;stroke-width:2}
+.pp__copy:active{transform:scale(.96)}
 .pp__notas{margin:14px 0 0;font-size:12px;line-height:1.55;color:var(--c2)}
 .pp__gap{flex:1 1 auto;min-height:18px}
 .pp__foot{display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--l);font-size:10.5px;color:var(--c3);letter-spacing:.02em}

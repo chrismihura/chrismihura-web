@@ -585,6 +585,7 @@ const UI = {
   edit:     '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   pdf:      '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/>',
   check:    '<path d="M5 12.5l4.2 4.2L19 7"/>',
+  copy:     '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>',
 };
 
 /* ================= Plantillas ================= */
@@ -2172,6 +2173,18 @@ function mkPres(tipo){
   return normalizeP(Object.assign({id: 'p-' + uid(), tipo, cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null}, base,
     {creado: Date.now(), editado: Date.now(), fecha: hoyISO()}));
 }
+/* Tus datos para cobrar: salen solos en cada factura sin pagar, con un botón para copiar cada uno.
+   Son los mismos de chrismihura.com/pago (pago/index.html): si cambian, hay que cambiarlos en los dos lados.
+   La página tiene los datos adentro a propósito: el link solo dice cuál copiar, el monto y el número,
+   así nadie puede armar un link que muestre otra cuenta con tu nombre. */
+const PAGO = {alias: 'cyss.mp', cvu: '0000003100009296891417'};
+function pagoURL(p, k){
+  const c = calcP(p), q = new URLSearchParams();
+  if (k) q.set('k', k);
+  if (p.moneda !== 'usd' && c.total.ars) q.set('m', String(Math.round(c.total.ars)));
+  if (p.numero.trim()) q.set('n', p.numero.trim());
+  return new URL('../pago/', location.href).href.split('#')[0] + (String(q) ? '#' + q : '');
+}
 /* Factura de un trabajo ya hecho: el número sigue solo, y el equipo y los datos de pago salen de la última */
 const EQ_FIJO = ['Cámara Sony ZV-E10', 'Micrófono RØDE VideoMicro', 'Trípode'];
 function mkFac(tipo){
@@ -2340,9 +2353,11 @@ function facDocHTML(p){
   const big = !c.total.usd ? '—' : p.moneda === 'usd' || !c.total.ars ? fmtUSD(c.total.usd) : fmtARS(c.total.ars);
   const sub = c.total.usd && c.total.ars && p.moneda === 'ambas' ? fmtUSD(c.total.usd) : '';
   const conds = [
-    p.datos.trim() ? ['Datos para el pago', esc(p.datos.trim()).replace(/\n+/g, '<br>')] : null,
+    p.datos.trim() ? [p.pagada ? 'Datos para el pago' : 'Otros datos', esc(p.datos.trim()).replace(/\n+/g, '<br>')] : null,
     ['Estado', p.pagada ? 'Pagada. ¡Gracias!' : 'Pendiente de pago'],
   ].filter(Boolean);
+  const dp = (k, n, v, cls) => `<div class="pp__dp"><span class="pp__k">${n}</span><b class="${cls || ''}">${esc(v)}</b><a class="pp__copy" href="${esc(pagoURL(p, k))}" target="_blank" rel="noopener" data-act="copy-pago" data-copy="${esc(v)}" data-n="${n}">${ico(UI.copy)}<span>Copiar ${n === 'Alias' ? 'alias' : n}</span></a></div>`;
+  const pago = p.pagada ? '' : `<div class="pp__pago">${dp('a', 'Alias', PAGO.alias)}${dp('c', 'CVU', PAGO.cvu, 'num')}</div>`;
   return `<div class="pp pp--fac" data-tipo="${p.tipo}">
     <header class="pp__top">${WM}<div class="pp__ref"><span class="pp__k">Factura${nro ? ' N.º ' + esc(nro) : ''}</span><span>${esc(fechaLarga(emit))}</span>${p.pagada ? '<span class="pp__pagada">Pagada</span>' : ''}</div></header>
     <section class="pp__hero">
@@ -2359,6 +2374,7 @@ function facDocHTML(p){
       <div class="pp__vt"><span class="pp__k">${p.pagada ? 'Total pagado' : 'Total a pagar'}</span><b>${big}</b>${sub ? `<small>${sub}</small>` : ''}</div>
     </section>
     <section class="pp__sec pp__cond"><h2 class="pp__h">${p.pagada ? 'El <i>pago</i>' : 'Cómo <i>pagar</i>'}</h2>
+      ${pago}
       <div class="pp__cg">${conds.map(([k, v]) => `<div><span class="pp__k">${k}</span><p>${v}</p></div>`).join('')}</div>
       ${p.notas.trim() ? `<p class="pp__notas">${esc(up1(p.notas)).replace(/\n+/g, '<br>')}</p>` : ''}</section>
     <div class="pp__gap"></div>
@@ -2470,7 +2486,12 @@ function vArmarF(p){
     <section class="pcard">
       <div class="pcard__h"><h3>El <i>pago</i></h3><span class="pcard__sub">Para que el cliente sepa cómo pagarte.</span></div>
       <label class="switch fpag"><input type="checkbox" data-act-change="f-pagada" ${p.pagada ? 'checked' : ''}><span></span>Ya me la pagaron</label>
-      <label class="fld"><span class="lbl">Datos para el pago</span><textarea class="in2" rows="1" data-pb="datos" placeholder="Ej.: Alias chris.mihura · Mercado Pago">${esc(p.datos)}</textarea></label>
+      <p class="pcard__lbl">Tus datos para cobrar<span>${p.pagada ? 'Como ya está pagada, no salen en la factura.' : 'Salen solos en la factura, cada uno con un botón para copiarlo.'}</span></p>
+      <div class="fpago${p.pagada ? ' off' : ''}" id="fpago">
+        <div><span class="lbl">Alias</span><b>${esc(PAGO.alias)}</b></div>
+        <div><span class="lbl">CVU</span><b class="num">${esc(PAGO.cvu)}</b></div>
+      </div>
+      <label class="fld"><span class="lbl">Otros datos para el pago</span><textarea class="in2" rows="1" data-pb="datos" placeholder="Opcional. Ej.: También en efectivo">${esc(p.datos)}</textarea></label>
       <label class="fld"><span class="lbl">Notas</span><textarea class="in2" rows="1" data-pb="notas" placeholder="Opcional. Ej.: ¡Gracias por confiar en mi trabajo!">${esc(p.notas)}</textarea></label>
     </section>
     <div class="pform__end"><button class="btn-g" data-act="pview" data-v="ver">Ver cómo queda</button><button class="btn-y" data-act="pdf-p">${ico(UI.pdf)} Descargar PDF</button></div>
@@ -2730,6 +2751,10 @@ function onClick(ev){
       break; }
     case 'theme': S.theme = S.theme === 'papel' ? 'cine' : 'papel'; savePref(); closeSheet(); render(); break;
     case 'share': openShare(); break;
+    case 'copy-pago': {
+      ev.preventDefault();
+      copyText(d.copy).then(ok => toast(ok ? `${d.n} copiado` : 'No se pudo copiar'));
+      break; }
     case 'copy-link': {
       const url = ensureLink(g, d.aud); refreshShare();
       copyText(url).then(ok => {
@@ -2847,7 +2872,11 @@ function onChange(ev){
     const p = curP(), x = p && byId(p.grab, t.dataset.i); if (!x) return;
     x.on = t.checked; touch(p); const li = t.closest('li'); if (li) li.classList.toggle('off', !t.checked); return;
   }
-  if (t.dataset.actChange === 'f-pagada') { const p = curP(); if (!p) return; p.pagada = t.checked; touch(p); renderSideList(); return; }
+  if (t.dataset.actChange === 'f-pagada') {
+    const p = curP(); if (!p) return; p.pagada = t.checked; touch(p); renderSideList();
+    const box = $('#fpago'); if (box) { box.classList.toggle('off', p.pagada); const s2 = box.previousElementSibling.querySelector('span'); if (s2) s2.textContent = p.pagada ? 'Como ya está pagada, no salen en la factura.' : 'Salen solos en la factura, cada uno con un botón para copiarlo.'; }
+    return;
+  }
   if (t.dataset.actChange === 'p-ex-opc') {
     const p = curP(), x = p && byId(p.extras, t.dataset.ex); if (!x) return;
     x.opc = t.checked; touch(p); updCalc(p); renderSideList(); return;
