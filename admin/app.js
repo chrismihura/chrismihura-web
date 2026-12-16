@@ -150,7 +150,7 @@ function ago(ts){
 const LS = 'cm-guiones-v1', PREF = 'cm-guiones-pref';
 const S = { guiones: [], cur: null, view: 'escribir', screen: 'doc', theme: 'cine', q: '', lib: 'todos',
   visor: null, verCliente: false, ready: false, loadNote: '', auth: 'cargando', user: null,
-  modo: 'guiones', pres: [], curP: null, pview: 'armar' };
+  modo: 'inicio', pres: [], curP: null, pview: 'armar' };
 const cur = () => S.visor ? S.visor.g : byId(S.guiones, S.cur);
 
 function normalize(g, o = {}){
@@ -275,13 +275,12 @@ function loadPref(){
   try {
     const p = JSON.parse(lsGet(PREF) || 'null');
     if (!p) { if (window.CM_PRUEBA && window.CM_PRUEBA.modo === 'pres') S.modo = 'pres'; return; }
-    S.cur = p.cur || null; S.theme = p.theme === 'papel' ? 'papel' : 'cine';
-    S.modo = p.modo === 'pres' ? 'pres' : 'guiones'; S.curP = p.curP || null;
+    S.theme = p.theme === 'papel' ? 'papel' : 'cine';   // al abrir: siempre el inicio, nada abierto
   } catch (e) {}
 }
-function pickCur(){
-  if (!byId(S.guiones, S.cur)) S.cur = S.guiones.length ? [...S.guiones].sort((a, b) => b.editado - a.editado)[0].id : null;
-}
+const newest = arr => arr.length ? [...arr].sort((a, b) => b.editado - a.editado)[0] : null;
+// Ya no abre nada solo: si el guion abierto se borró, vuelve a la lista
+function pickCur(){ if (S.cur && !byId(S.guiones, S.cur)) S.cur = null; }
 
 /* Deshacer */
 const H = [];
@@ -537,6 +536,10 @@ const SOPI = {
 };
 const ico = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const UI = {
+  home:     '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+  pres:     '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.6 0-2.7.8-2.7 1.9 0 2.7 5.6 1.4 5.6 4.4 0 1.2-1.2 2.1-2.9 2.1-1.4 0-2.5-.6-3-1.5M12 6v1.7M12 16.1V18"/>',
+  claq:     '<path d="M4 10h16v10H4z"/><path d="M4 10l-.6-3.2L18.6 4l.6 3.2z"/><path d="M8.2 5.9l2.2 3M13 5l2.2 3"/>',
+  go:       '<path d="M5 12h14M13 6l6 6-6 6"/>',
   escribir: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   guion:    '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/>',
   rodaje:   '<path d="M4 9h16v11H4z"/><path d="M4 9l2.5-5 3.2 1.3L7.3 9M10.5 9l2.4-4.6 3.2 1.3L13.8 9"/>',
@@ -1116,7 +1119,8 @@ function listHTML(){
 }
 function sideHTML(){
   const P = S.modo === 'pres';
-  return `<div class="side__brand">${WM}<span class="side__app">${P ? 'Presupuestos' : 'Guiones'}</span></div>
+  return `<div class="side__brand"><button class="side__home" data-act="inicio" title="Volver al inicio">${WM}<span class="side__app">${P ? 'Presupuestos' : 'Guiones'}</span></button>
+      <button class="ico side__inicio" data-act="inicio" aria-label="Volver al inicio" title="Volver al inicio">${ico(UI.home)}</button></div>
     <nav class="seg side__modo" aria-label="Sección"><button class="${P ? '' : 'on'}" data-act="modo" data-m="guiones">Guiones</button><button class="${P ? 'on' : ''}" data-act="modo" data-m="pres">Presupuestos</button></nav>
     <button class="btn-y side__new" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${P ? 'Nuevo presupuesto' : 'Nuevo guion'}</button>
     <input class="side__search" data-search placeholder="Buscar por cliente o ${P ? 'proyecto' : 'título'}" value="${esc(S.q)}" autocomplete="off" aria-label="Buscar">
@@ -1150,13 +1154,39 @@ function visorHTML(g){
     ${views.length ? tabbarHTML(views) : ''}`;
 }
 function welcomeHTML(){
-  return `<div class="welcome">${WM}<span class="side__app">Guiones</span>
+  return `<div class="welcome welcome--in"><span class="side__app">Guiones</span>
     <h1>Tu primer <i>guion</i></h1>
     <p>Escribí libre, tocá Organizar y queda armado en tomas, con su plano y su cámara. Después lo compartís con el cliente o con tu equipo.</p>
-    <div class="welcome__row"><button class="btn-y" data-act="new">${ico(UI.plus)} Nuevo guion</button><button class="btn-g" data-act="import">Importar una copia</button><button class="btn-g" data-act="modo" data-m="pres">Presupuestos</button></div></div>`;
+    <div class="welcome__row"><button class="btn-y" data-act="new">${ico(UI.plus)} Nuevo guion</button><button class="btn-g" data-act="import">Importar una copia</button></div></div>`;
+}
+/* Sección elegida pero nada abierto: en la compu se elige de la lista de la izquierda (en el celular se ve la lista) */
+function pickHTML(P){
+  if (!(P ? S.pres : S.guiones).length) return P ? presEmptyHTML() : welcomeHTML();
+  return `<div class="welcome welcome--in"><span class="side__app">${P ? 'Presupuestos' : 'Guiones'}</span>
+    <h1>Elegí un <i>${P ? 'presupuesto' : 'guion'}</i></h1>
+    <p>Abrilo desde la lista de la izquierda, o empezá uno nuevo.</p>
+    <div class="welcome__row"><button class="btn-y" data-act="${P ? 'new-p' : 'new'}">${ico(UI.plus)} ${P ? 'Nuevo presupuesto' : 'Nuevo guion'}</button></div></div>`;
+}
+/* Inicio: lo primero que se ve al entrar */
+function inicioHTML(){
+  const card = (m, icon, t, txt, arr, varios) => {
+    const u = newest(arr), k = arr.length;
+    return `<button class="ini__card" data-act="modo" data-m="${m}">
+      <span class="ini__top"><span class="ini__ico">${ico(icon)}</span><span class="ini__n">${k}</span></span>
+      <b>${t}</b><span class="ini__txt">${txt}</span>
+      <span class="ini__meta"><span>${k ? `Último: ${esc((m === 'pres' ? u.cliente || u.proyecto : u.cliente || u.titulo) || 'Sin nombre')} · ${ago(u.editado)}` : `Todavía no hay ${varios}`}</span>${ico(UI.go)}</span></button>`;
+  };
+  return `<div class="welcome ini">${WM}<span class="side__app">Admin</span>
+    <h1>Hola, <i>Christophe</i></h1>
+    <p>¿Qué querés armar hoy?</p>
+    <div class="ini__cards">
+      ${card('guiones', UI.claq, 'Guiones', 'La idea, las tomas y el rodaje, listos para compartir.', S.guiones, 'guiones')}
+      ${card('pres', UI.pres, 'Presupuestos', 'En dólares y en pesos con el dólar blue, en PDF.', S.pres, 'presupuestos')}
+    </div>
+    <div class="ini__foot"><a class="lnk" href="https://chrismihura.com">Ir a chrismihura.com</a>${S.user ? '<button class="lnk" data-act="logout">Cerrar sesión</button>' : ''}</div></div>`;
 }
 function loadingHTML(){
-  return `<div class="welcome">${WM}<span class="side__app">Guiones</span><p class="loading">${esc(S.loadNote || (S.auth === 'dentro' ? 'Abriendo tus guiones…' : 'Cargando…'))}</p></div>`;
+  return `<div class="welcome">${WM}<span class="side__app">Admin</span><p class="loading">${esc(S.loadNote || (S.auth === 'dentro' ? 'Abriendo…' : 'Cargando…'))}</p></div>`;
 }
 function landingHTML(){
   return `<div class="welcome">${WM}<span class="side__app">Admin</span>
@@ -1180,10 +1210,19 @@ function render(){
   }
   if (S.auth === 'fuera') { document.body.classList.remove('has-tabs', 'show-list', 'pres'); app.innerHTML = landingHTML(); return; }
   if (!S.ready) { app.innerHTML = loadingHTML(); return; }
+  if (S.modo === 'inicio') {
+    document.body.classList.remove('has-tabs', 'show-list', 'pres', 'fmt-h', 'fmt-s', 'fmt-v'); document.body.dataset.view = '';
+    app.innerHTML = inicioHTML(); return;
+  }
   if (S.modo === 'pres') { renderPres(app); return; }
   document.body.classList.remove('pres');
   const g = cur();
-  if (!g) { document.body.classList.remove('has-tabs'); app.innerHTML = welcomeHTML(); return; }
+  if (!g) {
+    S.screen = 'lista';
+    document.body.classList.remove('has-tabs', 'fmt-h', 'fmt-s', 'fmt-v'); document.body.classList.add('show-list'); document.body.dataset.view = '';
+    app.innerHTML = `<div class="shell"><aside class="side" id="side">${sideHTML()}</aside><div class="main"><main id="main">${pickHTML(false)}</main></div></div>`;
+    afterRender(); return;
+  }
   prep(g); setFmt(g);
   document.body.classList.add('has-tabs');
   document.body.classList.toggle('show-list', S.screen === 'lista');
@@ -1568,9 +1607,7 @@ function mkPres(tipo){
   return normalizeP(Object.assign({id: 'p-' + uid(), tipo, cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null}, base,
     {creado: Date.now(), editado: Date.now(), fecha: hoyISO()}));
 }
-function pickCurP(){
-  if (!curP()) S.curP = S.pres.length ? [...S.pres].sort((a, b) => b.editado - a.editado)[0].id : null;
-}
+function pickCurP(){ if (S.curP && !curP()) S.curP = null; }
 
 /* ---- Dólar blue ---- */
 const DOLAR = {v: 0, fecha: '', at: 0, prom: null};
@@ -1814,6 +1851,7 @@ function presEmptyHTML(){
 function renderPres(app){
   pickCurP();
   const p = curP();
+  if (!p) S.screen = 'lista';
   document.body.classList.add('pres');
   document.body.classList.toggle('has-tabs', !!p);
   document.body.classList.toggle('show-list', S.screen === 'lista');
@@ -1822,7 +1860,7 @@ function renderPres(app){
   app.innerHTML = `<div class="shell"><aside class="side" id="side">${sideHTML()}</aside>
     <div class="main">${p ? `<header class="top" id="top">${presTopHTML(p)}</header><main id="main">${presMainHTML(p)}</main>
       <nav class="tabbar tabbar--2">${PVIEWS.map(([v, n]) => `<button class="${S.pview === v ? 'on' : ''}" data-act="pview" data-v="${v}">${ico(v === 'ver' ? UI.guion : UI.escribir)}<span>${n}</span></button>`).join('')}</nav>`
-      : `<main id="main">${presEmptyHTML()}</main>`}</div></div>`;
+      : `<main id="main">${pickHTML(true)}</main>`}</div></div>`;
   afterRender(); fitPreview();
 }
 function renderMainP(){
@@ -2005,6 +2043,9 @@ function onClick(ev){
     case 'import': importar(); break;
     case 'toast-act': { $('#toast').hidden = true; const f = TOASTFN; TOASTFN = null; if (f) f(); break; }
 
+    case 'inicio':
+      S.modo = 'inicio'; S.cur = null; S.curP = null; S.q = ''; S.screen = 'doc'; closeSheet(); render(); scrollTo({top: 0}); break;
+
     /* Presupuestos */
     case 'modo':
       S.modo = d.m === 'pres' ? 'pres' : 'guiones'; S.q = ''; savePref(); closeSheet(); render(); scrollTo({top: 0});
@@ -2105,7 +2146,7 @@ function onKey(ev){
   if (ev.key === 'Escape') {
     if (ORG) return;
     if (!$('#modal').hidden) { closeSheet(); return; }
-    if (S.screen === 'lista') { S.screen = 'doc'; document.body.classList.remove('show-list'); }
+    if (S.screen === 'lista' && (S.modo === 'pres' ? curP() : cur())) { S.screen = 'doc'; document.body.classList.remove('show-list'); }
     return;
   }
   if (S.visor) { if (mod && ev.key.toLowerCase() === 'p') { ev.preventDefault(); pdf(S.visor.aud); } return; }
@@ -2148,6 +2189,7 @@ async function startFirebase(){
   AU.onAuthStateChanged(FB.auth, user => {
     if (!user) {
       stopDB(); S.user = null; S.auth = 'fuera'; S.ready = false; S.guiones = []; S.pres = []; S.loadNote = '';
+      S.modo = 'inicio'; S.cur = null; S.curP = null;
       closeSheet(); render(); return;
     }
     S.user = user; S.auth = 'dentro'; S.ready = false; S.loadNote = ''; render();
@@ -2223,9 +2265,11 @@ function startDB(){
       if (snap.metadata.fromCache && !snap.docs.length) return;
       clearTimeout(slow); S.ready = true; S.loadNote = ''; pickCur(); render(); syncLinks(); return;
     }
-    if (!byId(S.guiones, S.cur)) { pickCur(); render(); return; }
-    renderSideList();
     const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, select');
+    if (S.modo === 'inicio') { render(); return; }
+    if (S.cur && !byId(S.guiones, S.cur)) { S.cur = null; if (S.modo === 'guiones') render(); return; }
+    if (S.modo === 'guiones' && !cur()) { if (typing || SHEET) renderSideList(); else render(); return; }
+    renderSideList();
     if (curChanged && !typing && !SHEET) renderMain();
   }, err => {
     clearTimeout(slow);
@@ -2248,10 +2292,14 @@ function startDB(){
     }
     if (!snap.metadata.fromCache) S.pres = S.pres.filter(p => seen.has(p.id) || DB.dirty.has(p.id) || DB.busy.has(p.id));
     fillCot();
-    if (!S.ready || S.modo !== 'pres' || S.visor) return;
-    if (!curP() || !$('#top')) { render(); return; }
-    renderSideList();
+    if (!S.ready || S.visor) return;
+    if (S.modo === 'inicio') { render(); return; }
+    if (S.modo !== 'pres') return;
     const typing = document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, select');
+    if (S.curP && !curP()) { S.curP = null; render(); return; }
+    if (!curP()) { if (typing || SHEET) renderSideList(); else render(); return; }
+    if (!$('#top')) { render(); return; }
+    renderSideList();
     if (curChanged && !typing && !SHEET) { const y = scrollY; renderMainP(); renderTop(); scrollTo({top: y}); }
   }, err => { if (err && err.code === 'permission-denied') toast('Todavía no puedo abrir tus presupuestos.'); }));
   DB.unsub.push(DB.db.collection('rodaje').onSnapshot(snap => {
@@ -2327,7 +2375,7 @@ async function boot(){
       pint(); traerDolar().then(() => { fillCot(); pint(); });
     }
     const prueba = qs.get('prueba-pdf');
-    if (prueba === 'c' || prueba === 'e') buildPrint(prueba);
+    if (prueba === 'c' || prueba === 'e') { S.modo = 'guiones'; S.cur = qs.get('id') || (newest(S.guiones) || {}).id; render(); buildPrint(prueba); }
     return;
   }
   render();
