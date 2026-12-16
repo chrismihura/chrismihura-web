@@ -1628,19 +1628,17 @@ function dialogs(g){
   });
   return out;
 }
-// En el libreto queda cómo se dice ("(confundido)", "(susurra)"), no lo que hace el cuerpo o la cámara
-const MOVIDA = /\b(mira|miran|mirando|mirada|se levanta|se levantan|levant|sienta|sentad|camina|caminando|entra|sale|salen|gira|se da vuelta|señala|agarra|saca|toma|le da|pasa|plano|c[aá]mara|encuadre|foco|cuadro|zoom|corte|frente|hacia|en off|de fondo)\b/i;
-const ACOT_OK = a => { const t = a.replace(/[()]/g, '').trim(); return t && t.split(/\s+/).length <= 4 && !MOVIDA.test(t); };
-const libTexto = body => unq(body).replace(/\[[^\]]*\]/g, ' ').replace(/\(([^()]+)\)/g, (m, a) => ACOT_OK(a) ? m : ' ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').trim();
+// En el libreto va solo lo que se dice: sin acotaciones, notas, escenas ni planos (es el machete para los actores)
+const libTexto = body => unq(body).replace(/\[[^\]]*\]/g, ' ').replace(/\(([^()]+)\)/g, ' ').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?…])/g, '$1').trim();
 function libLine(x, o, cont){
   const t = libTexto(x.body); if (!t) return '';
   return `<div class="lib__ln ${x.k === 'vo' ? 'vo' : ''}${cont ? ' cont' : ''}"><span class="who" style="--c:${x.k === 'q' ? 'transparent' : spkC(x.who)}">${esc(x.who)}${x.k === 'vo' ? '<em>VO</em>' : ''}</span><span class="say">${inl(t, false)}</span></div>`;
 }
-const libEsc = x => `<div class="lib__esc"><span class="lbl">Escena ${x.ei + 1}</span>${x.e.titulo ? `<span class="t">${esc(x.e.titulo)}</span>` : ''}${lugarOf(x.e) ? `<span class="w">${esc(lugarOf(x.e))}</span>` : ''}</div>`;
+const libEsc = () => '';   // el libreto es solo lo que se dice: nada de escenas, lugares ni planos
 function libretosHTML(g, o = {}){
   const ls = dialogs(g);
   const head = `<header class="lib__head"><span class="lbl">Libretos</span><h2 class="h2">${titleMix(g.titulo)}</h2></header>`;
-  if (!ls.length) return `<div class="lib">${head}<p class="empty">Todavía no hay diálogos. Cuando el guion tenga líneas como <code>Sergio: Hola</code>, aparecen acá separadas por personaje.</p></div>`;
+  if (!ls.some(x => libTexto(x.body))) return `<div class="lib">${head}<p class="empty">Todavía no hay diálogos. Cuando el guion tenga líneas como <code>Sergio: Hola</code>, aparecen acá separadas por personaje.</p></div>`;
   const whos = []; const seen = new Set();
   ls.forEach(x => { const k = x.who.toLowerCase(); if (!seen.has(k)) { seen.add(k); whos.push({k, name: x.who, q: x.k === 'q'}); } });
   const sel = o.all ? 'todos' : (whos.some(w => w.k === S.lib) ? S.lib : 'todos');
