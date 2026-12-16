@@ -952,11 +952,13 @@ function openBusy(n){
 function closeBusy(){ clearInterval(BUSY_T); const b = $('#busy'); b.hidden = true; b.innerHTML = ''; }
 
 /* ================= Render: piezas ================= */
+// "Trípode · Fija": el punto queda pegado a la palabra de antes, así nunca arranca un renglón (ni en el PDF)
+const SEP = '\u00a0· ';
 function chip(g, t, o = {}){
   const p = byId(g.planos, t.plano);
   if (!p) return o.edit ? `<span class="chip chip--empty"><span class="chip__frame">${frameSVG('', g.formato)}</span><span class="chip__txt"><span>Sin plano</span></span></span>` : '<span class="chip chip--none"></span>';
   const d = planoTxt(p);
-  const l2 = [d.sop, d.mov].filter(Boolean).join(' · ') || d.nota;
+  const l2 = [d.sop, d.mov].filter(Boolean).join(SEP) || d.nota;
   return `<span class="chip" style="--pc:${okColor(p.color)}">`
     + `<span class="chip__frame">${frameSVG(p.enc, g.formato)}<b class="chip__let">${LET.get(p.id) || ''}</b></span>`
     + `<span class="chip__txt"><b>${esc(d.enc)}</b>${l2 ? `<span>${esc(l2)}</span>` : ''}${d.ang ? `<span>${esc(d.ang)}</span>` : ''}</span></span>`;
@@ -1492,7 +1494,7 @@ function rodCard(g, x, ck, grp, paso){
   const d = p ? planoTxt(p) : null;
   const on = p && ck['p:' + p.id];
   const parts = [...x.apar.values()];
-  const what = p ? [d.sop, d.mov, d.ang].filter(Boolean).join(' · ') || d.nota : '';
+  const what = p ? [d.sop, d.mov, d.ang].filter(Boolean).join(SEP) || d.nota : '';
   return `<article class="rp ${on ? 'done' : ''}${grp.edit ? ' rp--edit' : ''}" style="--pc:${p ? okColor(p.color) : 'var(--ink3)'}">
     <header class="rp__head">
       <span class="rp__frame">${frameSVG(p ? p.enc : '', g.formato)}${p ? `<b>${L}</b>` : ''}</span>
@@ -1839,7 +1841,7 @@ function planoPicker(g, t){
   const graba = p && !NO_SE_GRABA.includes(p.enc);
   const abierto = p && (SHEET && SHEET.pkOpen || !p.enc);
   const opt = (k, list, withIco) => `<div class="pk__opts">${list.map(x => `<button class="pk__opt ${p[k] === x.id ? 'on' : ''}" data-act="pk-set" data-k="${k}" data-v="${x.id}">${withIco && SOPI[x.id] ? ico(SOPI[x.id]) : ''}${esc(x.n)}</button>`).join('')}</div>`;
-  const linea = x => { const d = planoTxt(x); return [d.sop, d.mov, d.ang].filter(Boolean).join(' · ') || d.nota; };
+  const linea = x => { const d = planoTxt(x); return [d.sop, d.mov, d.ang].filter(Boolean).join(SEP) || d.nota; };
   const otros = sorted.filter(x => !p || x.id !== p.id);
   let actual;
   if (p) {
@@ -2037,24 +2039,155 @@ async function copyText(txt){
     document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (er) {} ta.remove(); return ok;
   }
 }
-function buildPrint(aud){
-  document.body.classList.remove('print-pres');
+// El guion como sale en el PDF: versión cliente (c) o equipo (e, con notas, rodaje y libretos)
+function guionPrintHTML(aud){
   const g0 = cur();
   const g = aud === 'c' && !S.visor ? normalize(forClient(g0), {visor: true}) : g0;
   prep(g);
-  const intOn = aud === 'e';
-  $('#print').innerHTML = `<div class="doc doc--read">${readHTML(g, {int: intOn})}${aud === 'e' ? `<section class="pr-sec">${rodajeHTML(g)}</section><section class="pr-sec">${libretosHTML(g, {all: true, int: true})}</section>` : ''}</div>`;
+  const html = `${readHTML(g, {int: aud === 'e'})}${aud === 'e' ? `<section class="pr-sec">${rodajeHTML(g)}</section><section class="pr-sec">${libretosHTML(g, {all: true, int: true})}</section>` : ''}`;
   prep(g0);
+  return {g0, html};
+}
+function buildPrint(aud){
+  document.body.classList.remove('print-pres');
+  const {g0, html} = guionPrintHTML(aud);
+  const pr = $('#print'); pr.className = 'pdfmode'; pr.innerHTML = `<div class="doc doc--read">${html}</div>`;
   return g0;
 }
 async function pdf(aud){
-  const g0 = buildPrint(aud);
-  const old = document.title;
-  document.title = ['Guion', g0.cliente, g0.titulo, aud === 'e' ? 'equipo' : ''].filter(Boolean).join(' · ');
-  const done = () => { document.title = old; window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
   closeSheet();
-  setTimeout(() => { try { window.print(); } catch (e) { toast('No se pudo abrir la impresión.'); } }, 80);
+  const {g0, html} = guionPrintHTML(aud);
+  // La tapa va sola, de borde a borde; el resto con márgenes, cortando entre líneas y no adentro de una toma
+  const box = document.createElement('div'); box.innerHTML = html;
+  const tapa = box.querySelector('.cover'); if (tapa) tapa.remove();
+  const parts = [];
+  if (tapa) parts.push({html: `<div class="doc doc--read">${tapa.outerHTML}</div>`, bg: '#ffffff', full: true});
+  parts.push({html: `<div class="doc doc--read">${box.innerHTML}</div>`, bg: '#ffffff', m: [49, 45, 49, 45]});
+  pdfDescargar(['Guion', g0.cliente, g0.titulo, aud === 'e' ? 'equipo' : ''].filter(Boolean).join(' · '), parts);
+}
+
+/* ================= PDF directo =================
+   Se arma acá mismo (compu o celular) y se descarga, sin el cartel de imprimir. Cada página se dibuja
+   como imagen (html2canvas) y se juntan en un PDF A4 (jsPDF); los links, como "Copiar alias", siguen
+   andando. Las dos librerías se bajan solas la primera vez, con su huella verificada (integrity). */
+const PDF_LIBS = [
+  ['https://cdn.jsdelivr.net/npm/html2canvas-pro@2.6.6/dist/html2canvas-pro.min.js', 'sha256-9ruA6FWih6GNQ+111njwQHnaL4vebqGe1Cg8P3qsZHg=', () => window.html2canvas],
+  ['https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js', 'sha256-5lUfzcMvCdaFOyxRJtGNAdlEfg2mGKQaEevu4PbCDVQ=', () => window.jspdf && window.jspdf.jsPDF],
+];
+let PDF_LP = null, PDF_OUT = null, PDF_RUN = false;
+function pdfLibs(){
+  return PDF_LP || (PDF_LP = Promise.all(PDF_LIBS.map(([src, sri, ok]) => ok() ? 1 : new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = src; sc.integrity = sri; sc.crossOrigin = 'anonymous';
+    sc.onload = () => ok() ? res() : rej(new Error('lib')); sc.onerror = () => rej(new Error('lib'));
+    document.head.appendChild(sc);
+  }))).catch(e => { PDF_LP = null; throw e; }));
+}
+const A4 = {w: 794, h: 1123};   // en px de pantalla (96 por pulgada)
+function pdfBusy(t, sub){
+  const b = $('#busy'); clearInterval(BUSY_T);
+  b.innerHTML = `<div class="busy__in"><span class="busy__ico quieto">${ico(UI.pdf)}</span><h2>${t}</h2><p id="busy-p">${sub}</p><div class="busy__bar"><i></i></div></div>`;
+  b.hidden = false;
+}
+// Dónde se puede cortar una página: nunca por la mitad de una línea ni adentro de lo que pide no cortarse
+function pdfBreaks(root){
+  const R0 = root.getBoundingClientRect().top, lines = [], blocks = [], forced = [];
+  root.querySelectorAll('*').forEach(el => {
+    const cs = getComputedStyle(el); if (cs.display === 'none') return;
+    const r = el.getBoundingClientRect(); if (!r.height) return;
+    const t = r.top - R0, b = r.bottom - R0;
+    if (cs.breakBefore === 'page' && t > 2) forced.push(t);
+    if (cs.breakAfter === 'page') forced.push(b);
+    if (cs.breakInside === 'avoid' || cs.breakInside === 'avoid-page') blocks.push([t, b]);
+    if (cs.breakAfter === 'avoid') blocks.push([t, b + 48]);   // un título no queda solo al pie
+    if (/^(img|svg|canvas)$/i.test(el.tagName)) lines.push([t, b]);
+  });
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), rg = document.createRange();
+  for (let n; (n = tw.nextNode());) {
+    if (!n.data.trim()) continue;
+    rg.selectNodeContents(n);
+    for (const r of rg.getClientRects()) if (r.height) lines.push([r.top - R0, r.bottom - R0]);
+  }
+  return {lines, blocks, forced: [...new Set(forced.map(Math.round))].sort((a, b) => a - b), total: root.getBoundingClientRect().height};
+}
+function pdfCut(y0, lim, B){
+  const f = B.forced.find(y => y > y0 + 4 && y < lim); if (f != null) return f;
+  if (lim >= B.total) return B.total;
+  const fit = list => {
+    let y = lim, moved = true;
+    while (moved) { moved = false; for (const [t, b] of list) if (t > y0 + 1 && t < y - .5 && b > y + .5) { y = t; moved = true; } }
+    return y;
+  };
+  let y = fit(B.lines.concat(B.blocks));
+  if (y - y0 < (lim - y0) * .45) y = fit(B.lines);   // algo más largo que una página: se corta entre líneas
+  return y - y0 < 40 ? lim : y;
+}
+async function pdfArmar(parts){
+  await pdfLibs();
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const pdf = new window.jspdf.jsPDF({unit: 'pt', format: 'a4', compress: true});
+  const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(), k = W / A4.w;
+  let w = $('#pdfw'); if (!w) { w = document.createElement('div'); w.id = 'pdfw'; w.className = 'pdfmode'; w.setAttribute('aria-hidden', 'true'); document.body.appendChild(w); }
+  const skip = el => ['app', 'modal', 'toast', 'busy', 'print'].includes(el.id) || (el.classList && (el.classList.contains('glow') || el.classList.contains('grain')));
+  let n = 0;
+  try {
+    for (const part of parts) {
+      const m = part.m || [0, 0, 0, 0], cw = A4.w - m[1] - m[3];
+      w.innerHTML = `<div class="pdfpage" style="position:relative;width:${A4.w}px;height:${A4.h}px;overflow:hidden;background:${part.bg}">
+        <div class="pdfwin" style="position:absolute;left:${m[3]}px;top:${m[0]}px;width:${cw}px;overflow:hidden"><div class="pdfin" style="position:relative;width:${cw}px">${part.html}</div></div></div>`;
+      const page = $('.pdfpage', w), win = $('.pdfwin', w), inn = $('.pdfin', w);
+      await new Promise(r => setTimeout(r, 40));   // que se acomode (con setTimeout: anda aunque la pestaña no esté al frente)
+      const B = pdfBreaks(inn);
+      let y0 = 0, pi = 0;
+      // otra página solo si queda algo escrito o dibujado más abajo (no por unos píxeles de sobra)
+      while (B.total - y0 > 4 && B.lines.some(([t]) => t >= y0 + 1)) {
+        const top = pi && part.mt2 != null ? part.mt2 : m[0], alto = A4.h - top - m[2];   // las hojas que siguen pueden tener otro margen arriba
+        const y1 = part.full ? Math.min(B.total, y0 + alto) : pdfCut(y0, y0 + alto, B);
+        win.style.top = top + 'px'; win.style.height = (y1 - y0) + 'px'; inn.style.top = -y0 + 'px';
+        const p = $('#busy-p'); if (p) p.textContent = `Página ${n + 1}…`;
+        const cv = await window.html2canvas(page, {scale: 2, backgroundColor: part.bg, useCORS: true, logging: false, ignoreElements: skip,
+          onclone: d => {
+            const ww = d.getElementById('pdfw'); if (ww) ww.style.opacity = '1';
+            // los íconos toman el color del texto que los rodea
+            d.querySelectorAll('#pdfw svg').forEach(sv => sv.setAttribute('color', d.defaultView.getComputedStyle(sv).color));
+          }});
+        if (n) pdf.addPage();
+        pdf.addImage(cv.toDataURL('image/jpeg', .92), 'JPEG', 0, 0, W, H, undefined, 'FAST');
+        const R = page.getBoundingClientRect();
+        $$('a[href^="http"]', inn).forEach(a => {
+          const r = a.getBoundingClientRect(), x = r.left - R.left, y = r.top - R.top;
+          if (r.width && y >= top - 1 && y + r.height <= top + (y1 - y0) + 1) pdf.link(x * k, y * k, r.width * k, r.height * k, {url: a.href});
+        });
+        y0 = y1; n++; pi++;
+      }
+    }
+  } finally { w.innerHTML = ''; }
+  return pdf;
+}
+const esTactil = () => matchMedia('(pointer: coarse)').matches;
+function pdfBajar(){
+  if (!PDF_OUT) return;
+  const a = document.createElement('a'); a.href = PDF_OUT.url; a.download = PDF_OUT.file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function pdfDescargar(nombre, parts){
+  if (PDF_RUN) return; PDF_RUN = true;
+  pdfBusy('Armando el <i>PDF</i>', 'Un momento…');
+  try {
+    const pdf = await pdfArmar(parts);
+    const blob = pdf.output('blob'), name = (nombre.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Documento').slice(0, 120) + '.pdf';
+    if (PDF_OUT) URL.revokeObjectURL(PDF_OUT.url);
+    PDF_OUT = {url: URL.createObjectURL(blob), file: new File([blob], name, {type: 'application/pdf'})};
+    if (!esTactil()) { closeBusy(); pdfBajar(); toast('PDF descargado: está en tu carpeta de descargas'); return; }
+    // En el celular se baja con un toque (si no, el teléfono lo bloquea) y se puede mandar directo por WhatsApp
+    const share = !!(navigator.canShare && navigator.canShare({files: [PDF_OUT.file]}));
+    $('#busy').innerHTML = `<div class="busy__in"><span class="busy__ico quieto">${ico(UI.pdf)}</span><h2>Tu PDF está <i>listo</i></h2>
+      <p class="busy__file">${esc(name)}</p>
+      <div class="busy__btns">${share ? '<button class="btn-y" data-act="pdf-share">Compartir</button>' : ''}<button class="${share ? 'btn-g' : 'btn-y'}" data-act="pdf-bajar">Descargar</button></div>
+      <button class="lnk" data-act="pdf-cerrar">Cerrar</button></div>`;
+  } catch (e) {
+    console.error(e); closeBusy();
+    toast(e && e.message === 'lib' ? 'No se pudo armar el PDF: revisá tu conexión y probá de nuevo.' : 'No se pudo armar el PDF. Probá de nuevo.');
+  } finally { PDF_RUN = false; }
 }
 
 /* ================= Copias ================= */
@@ -2095,12 +2228,23 @@ const TIPOP = {
   completo:  {n: 'Grabación + edición', d: 'Grabás y editás: el proyecto entero.', grab: true, edic: true, base: 'Grabación y edición'},
   edicion:   {n: 'Solo edición', d: 'Editás el material que te pasa el cliente.', grab: false, edic: true, base: 'Edición'},
   grabacion: {n: 'Solo grabación', d: 'Grabás y entregás el material, sin editar.', grab: true, edic: false, base: 'Grabación'},
+  guion:     {n: 'Solo guion', d: 'Escribís el guion: la idea, las escenas y los diálogos.', grab: false, edic: false, base: 'Guion'},
 };
+/* Lo que incluye un trabajo: cualquier combinación de guion, grabación y edición.
+   La grabación y la edición se guardan en "tipo" (como siempre); el guion, aparte. */
+const SERV = [['guion', 'Guion'], ['grab', 'Grabación'], ['edic', 'Edición']];
+const servDe = p => ({guion: !!p.guion || p.tipo === 'guion', grab: TIPOP[p.tipo].grab, edic: TIPOP[p.tipo].edic});
+const tipoDe = (grab, edic) => grab && edic ? 'completo' : grab ? 'grabacion' : edic ? 'edicion' : 'guion';
+function nomServ(p){
+  const sv = servDe(p), on = SERV.filter(([k]) => sv[k]).map(([, n]) => n);
+  return on.length === 1 ? 'Solo ' + on[0].toLowerCase() : on.map((n, i) => i ? n.toLowerCase() : n).join(' + ');
+}
 const PDEF = {
-  ent: {completo: ['1 video final, listo para publicar'], edicion: ['1 video final, listo para publicar'], grabacion: ['Todo el material grabado, en calidad original']},
+  ent: {completo: ['1 video final, listo para publicar'], edicion: ['1 video final, listo para publicar'], grabacion: ['Todo el material grabado, en calidad original'], guion: ['El guion completo, listo para grabar']},
+  gui: ['Idea y estructura del video', 'Escenas, diálogos y voz en off', 'Planos y plan de rodaje', 'Hasta 2 correcciones'],
   grab: ['Cámara Sony ZV-E10', 'Micrófono RØDE VideoMicro', 'Estabilizador DJI RS 4 Mini', 'Luces Gadnic profesionales', 'Trípode', 'Parlante bluetooth (si es necesario)'],
   edic: ['Edición y montaje', 'Corrección de color', 'Música y sonido', 'Hasta 2 correcciones'],
-  entrega: {completo: 'A los 7 días hábiles de la grabación', edicion: 'A los 5 días hábiles de recibir el material', grabacion: 'A las 48 h de la grabación, por link de descarga'},
+  entrega: {completo: 'A los 7 días hábiles de la grabación', edicion: 'A los 5 días hábiles de recibir el material', grabacion: 'A las 48 h de la grabación, por link de descarga', guion: 'A los 5 días hábiles de confirmar'},
   pago: '50% para reservar la fecha y 50% al entregar.',
 };
 const MONEDA = [['ars', 'Pesos'], ['usd', 'Dólares'], ['ambas', 'Pesos y dólares']];
@@ -2109,9 +2253,13 @@ const PICO = {
   completo:  '<rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/><path d="M7 3.5l1.5 2M12 3.5l-1.5 2"/>',
   edicion:   '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5 20 18M8.2 15.5 20 6"/>',
   grabacion: '<rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/><circle cx="9.5" cy="12.5" r="2.4"/>',
+  guion:     '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h3"/>',
 };
-/* Tarifa base: la hora de grabación vale USD 10 y se cobra cada hora empezada (20 minutos = 1 hora) */
-const TARIFA_HORA = 10;
+const SICO = {guion: PICO.guion, grab: PICO.grabacion, edic: PICO.edicion};
+/* Tarifa base: la hora de grabación vale USD 15 y se cobra el tiempo exacto, minuto a minuto,
+   redondeado al dólar para abajo (1 h 30 min = USD 22,50 → USD 22) */
+const TARIFA_HORA = 15;
+const grabUSD = (min, hora) => Math.floor(min * num(hora) / 60 + 1e-9);
 const curP = () => byId(S.pres, S.curP);
 /* Facturas: se guardan junto a los presupuestos (mismo lugar en Firebase), con kind 'fac' */
 const isF = p => !!p && p.kind === 'fac';
@@ -2128,7 +2276,6 @@ function horasDe(v){
   if (h || mi) return (h ? num(h[1]) : 0) + (mi ? +mi[1] / 60 : 0);
   return num(s);
 }
-const cobradas = h => h > 0 ? Math.ceil(h - 1e-6) : 0;
 function fmtDur(h){
   const t = Math.round(h * 60), hh = Math.floor(t / 60), mm = t % 60;
   return [hh ? `${hh} h` : '', mm ? `${mm} min` : ''].filter(Boolean).join(' ') || '0 min';
@@ -2137,7 +2284,8 @@ const hTxt = n => `${n} ${n === 1 ? 'hora' : 'horas'}`;
 const porHora = p => TIPOP[p.tipo].grab && num(p.hora) > 0;
 // Con la hora de grabación aparte, el precio que escribís es el de la edición (en "solo grabación" no hay otro)
 const baseDe = (tipo, hora) => TIPOP[tipo].grab && num(hora) ? (TIPOP[tipo].edic ? 'Edición' : '') : TIPOP[tipo].base;
-const conBase = p => !porHora(p) || TIPOP[p.tipo].edic;
+// El precio "base" es el de la edición; en los presupuestos viejos (sin la hora aparte) es el del trabajo entero
+const conBase = p => TIPOP[p.tipo].edic || (TIPOP[p.tipo].grab && !porHora(p));
 const isP = id => String(id || '').startsWith('p-');
 const mkItems = arr => (Array.isArray(arr) ? arr : []).map(it => typeof it === 'string' ? {id: uid(), t: it} : Object.assign({id: uid()}, it, {t: String((it && it.t) || '')}));
 const hoyISO = () => new Date().toLocaleDateString('sv');
@@ -2146,18 +2294,20 @@ const up1 = s => String(s || '').trim().replace(/^([¿¡"“(]?)([a-záéíóú�
 function normalizeP(p){
   p = Object.assign({id: 'p-' + uid(), creado: Date.now(), editado: Date.now(), tipo: 'completo', cliente: '', proyecto: '', fecha: hoyISO(),
     rodaje: '', lugar: '', horas: '', validez: '7', intro: '', concepto: '', precio: '', extras: [], ent: [], grab: [], edic: [],
-    entrega: '', pago: '', notas: '', moneda: 'ars', cot: null, kind: '', numero: '', grabado: '', datos: '', pagada: false}, p || {});
+    entrega: '', pago: '', notas: '', moneda: 'ars', cot: null, kind: '', numero: '', grabado: '', datos: '', pagada: false,
+    guion: false, pguion: '', cguion: '', gui: []}, p || {});
   if (!TIPOP[p.tipo]) p.tipo = 'completo';
+  p.guion = !!p.guion || p.tipo === 'guion';
   p.kind = p.kind === 'fac' ? 'fac' : '';
   p.pagada = !!p.pagada;
   p.hora = p.hora == null ? '' : String(p.hora);   // los presupuestos viejos no tienen la hora aparte: siguen igual
-  ['ent', 'grab', 'edic'].forEach(k => { p[k] = mkItems(p[k]); });
+  ['ent', 'grab', 'edic', 'gui'].forEach(k => { p[k] = mkItems(p[k]); });
   p.extras = (Array.isArray(p.extras) ? p.extras : []).map(x => Object.assign({id: uid(), t: '', usd: '', opc: false}, x));
   p.extras.forEach(x => { x.t = String(x.t || ''); x.usd = String(x.usd ?? ''); x.opc = !!x.opc; });
   delete p.redondeo; // ya no se elige: siempre al mil de abajo
   if (!MONEDA.some(m => m[0] === p.moneda)) p.moneda = 'ars';
   p.cot = p.cot && num(p.cot.v) ? {v: num(p.cot.v), fecha: str(p.cot.fecha), mano: !!p.cot.mano} : null;
-  ['cliente', 'proyecto', 'fecha', 'rodaje', 'lugar', 'horas', 'validez', 'intro', 'concepto', 'precio', 'entrega', 'pago', 'notas', 'numero', 'grabado', 'datos']
+  ['cliente', 'proyecto', 'fecha', 'rodaje', 'lugar', 'horas', 'validez', 'intro', 'concepto', 'precio', 'entrega', 'pago', 'notas', 'numero', 'grabado', 'datos', 'pguion', 'cguion']
     .forEach(k => { p[k] = p[k] == null ? '' : String(p[k]); });
   return p;
 }
@@ -2166,9 +2316,9 @@ function normalizeP(p){
    limpio. El primero de cada tipo usa los valores de siempre. */
 function mkPres(tipo){
   const prev = S.pres.filter(x => x.tipo === tipo && !isF(x)).sort((a, b) => b.editado - a.editado)[0];
-  const base = {ent: PDEF.ent[tipo], grab: PDEF.grab, edic: PDEF.edic, horas: TIPOP[tipo].grab ? '2' : '', hora: String(TARIFA_HORA), concepto: baseDe(tipo, TARIFA_HORA),
+  const base = {ent: PDEF.ent[tipo], grab: PDEF.grab, edic: PDEF.edic, gui: PDEF.gui, guion: tipo === 'guion', horas: TIPOP[tipo].grab ? '2' : '', hora: String(TARIFA_HORA), concepto: baseDe(tipo, TARIFA_HORA),
     entrega: PDEF.entrega[tipo], pago: PDEF.pago};
-  if (prev) Object.assign(base, {grab: prev.grab.map(x => x.t), edic: prev.edic.map(x => x.t), horas: prev.horas, validez: prev.validez,
+  if (prev) Object.assign(base, {grab: prev.grab.map(x => x.t), edic: prev.edic.map(x => x.t), gui: prev.gui.length ? prev.gui.map(x => x.t) : PDEF.gui, horas: prev.horas, validez: prev.validez,
     entrega: prev.entrega, pago: prev.pago, moneda: prev.moneda});
   return normalizeP(Object.assign({id: 'p-' + uid(), tipo, cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null}, base,
     {creado: Date.now(), editado: Date.now(), fecha: hoyISO()}));
@@ -2187,6 +2337,7 @@ function pagoURL(p, k){
 }
 /* Factura de un trabajo ya hecho: el número sigue solo, y el equipo y los datos de pago salen de la última */
 const EQ_FIJO = ['Cámara Sony ZV-E10', 'Micrófono RØDE VideoMicro', 'Trípode'];
+const sinCorr = arr => arr.filter(t => !/^hasta \d+ correcciones/i.test(t));   // en una factura el trabajo ya está hecho
 function mkFac(tipo){
   const facs = S.pres.filter(isF), prev = newest(facs), prevT = newest(facs.filter(x => x.tipo === tipo));
   const nro = facs.reduce((a, x) => Math.max(a, parseInt(x.numero, 10) || 0), 0) + 1;
@@ -2194,7 +2345,8 @@ function mkFac(tipo){
     : PDEF.grab.map(t => ({t: t.replace(/\s*\(si es necesario\)/, ''), on: EQ_FIJO.includes(t)}));
   return normalizeP({id: 'p-' + uid(), kind: 'fac', tipo, numero: String(nro).padStart(4, '0'), fecha: hoyISO(),
     hora: String(TARIFA_HORA), horas: '', concepto: baseDe(tipo, TARIFA_HORA), grab: eq,
-    edic: prevT && prevT.edic.length ? prevT.edic.map(x => x.t) : PDEF.edic.filter(t => !/^hasta \d+ correcciones/i.test(t)),
+    edic: prevT && prevT.edic.length ? prevT.edic.map(x => x.t) : sinCorr(PDEF.edic), guion: tipo === 'guion',
+    gui: prev && prev.gui.length ? prev.gui.map(x => x.t) : sinCorr(PDEF.gui),
     ent: PDEF.ent[tipo], datos: prev ? prev.datos : '', moneda: prev ? prev.moneda : 'ars',
     cot: DOLAR.v ? {v: DOLAR.v, fecha: DOLAR.fecha} : null, creado: Date.now(), editado: Date.now()});
 }
@@ -2249,23 +2401,28 @@ const redondear = v => { const s = v >= 1000 ? 1000 : 100; return Math.floor(v /
 function calcP(p){
   const r = p.cot ? p.cot.v : 0;
   const line = usd => ({usd, ars: r && usd ? redondear(usd * r) : 0});
-  const hs = porHora(p) ? cobradas(horasDe(p.horas)) : 0;
-  const grab = hs ? Object.assign(line(hs * num(p.hora)), {hs}) : null;   // la grabación: horas empezadas × la hora
+  const min = porHora(p) ? Math.round(horasDe(p.horas) * 60) : 0;
+  const grab = min ? Object.assign(line(grabUSD(min, p.hora)), {min}) : null;   // la grabación: el tiempo exacto × la hora
+  const gui = line(servDe(p).guion ? num(p.pguion) : 0);
   const base = line(conBase(p) ? num(p.precio) : 0);
   const ex = p.extras.map(x => Object.assign({x}, line(num(x.usd))));
   const vis = ex.filter(e => e.x.t.trim() || e.usd);
   const inc = vis.filter(e => isF(p) || !e.x.opc), opc = isF(p) ? [] : vis.filter(e => e.x.opc);   // en una factura todo suma
-  const total = inc.reduce((a, e) => ({usd: a.usd + e.usd, ars: a.ars + e.ars}), {usd: base.usd + (grab ? grab.usd : 0), ars: base.ars + (grab ? grab.ars : 0)});
-  return {r, grab, base, ex, inc, opc, total};
+  const total = inc.reduce((a, e) => ({usd: a.usd + e.usd, ars: a.ars + e.ars}), {usd: gui.usd + base.usd + (grab ? grab.usd : 0), ars: gui.ars + base.ars + (grab ? grab.ars : 0)});
+  return {r, gui, grab, base, ex, inc, opc, total};
 }
-/* Las líneas que ve el cliente: grabación (si va por hora), el precio y los adicionales */
+/* Las líneas que ve el cliente: guion, grabación (por tiempo), edición y los adicionales.
+   Solo las que tienen precio; si ninguna tiene, queda el nombre del trabajo. */
 function lineasP(p, c){
   const T = TIPOP[p.tipo], usdH = p.moneda !== 'ars' ? ` <small>${fmtUSD(num(p.hora))} la hora</small>` : '';
-  return [
-    c.grab ? [`Grabación · ${hTxt(c.grab.hs)}${usdH}`, c.grab] : null,
-    conBase(p) && (c.base.usd || !c.grab) ? [esc(up1(p.concepto) || baseDe(p.tipo, p.hora) || T.base), c.base] : null,
+  const all = [
+    servDe(p).guion ? [esc(up1(p.cguion) || 'Guion'), c.gui] : null,
+    c.grab ? [`Grabación · ${fmtDur(c.grab.min / 60)}${usdH}`, c.grab] : null,
+    conBase(p) ? [esc(up1(p.concepto) || baseDe(p.tipo, p.hora) || T.base), c.base] : null,
     ...c.inc.map(e => [esc(up1(e.x.t) || 'Adicional'), e]),
   ].filter(Boolean);
+  const con = all.filter(([, l]) => l.usd);
+  return con.length ? con : all.slice(0, 1);
 }
 const fmtN = n => Math.round(n).toLocaleString('es-AR');
 const fmtARS = n => '$ ' + fmtN(n);
@@ -2283,6 +2440,8 @@ function fmtHoras(h){
 const fechaLarga = d => d.toLocaleDateString('es-AR', {day: 'numeric', month: 'long', year: 'numeric'});
 
 /* ---- El documento que recibe el cliente (vista previa y PDF) ---- */
+// La tilde de las listas va dibujada adentro (no como fondo), así sale igual en el PDF
+const CK = '<svg class="pp__ck" viewBox="0 0 24 24" fill="none" stroke="#ffd600" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
 function presDocHTML(p){
   const T = TIPOP[p.tipo], c = calcP(p);
   const emit = /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) ? new Date(p.fecha + 'T12:00:00') : new Date(p.creado);
@@ -2293,9 +2452,10 @@ function presDocHTML(p){
     T.grab && p.lugar.trim() ? ['Lugar', esc(p.lugar.trim())] : null,
     T.grab && horasDe(p.horas) ? ['Duración', esc(fmtHoras(p.horas))] : null,
   ].filter(Boolean);
-  const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${esc(up1(x.t))}</li>`).join('');
+  const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${CK}<span>${esc(up1(x.t))}</span></li>`).join('');
   const ent = p.ent.filter(x => x.t.trim());
   const boxes = [
+    servDe(p).guion && lis(p.gui) ? `<div class="pp__box"><h3><span>Guion</span></h3><ul class="pp__list">${lis(p.gui)}</ul></div>` : '',
     T.grab && (lis(p.grab) || horasDe(p.horas)) ? `<div class="pp__box"><h3><span>Grabación</span>${horasDe(p.horas) ? `<em>${esc(fmtHoras(p.horas))} de rodaje</em>` : ''}</h3>${lis(p.grab) ? `<ul class="pp__list">${lis(p.grab)}</ul>` : ''}</div>` : '',
     T.edic && lis(p.edic) ? `<div class="pp__box"><h3><span>Edición</span></h3><ul class="pp__list">${lis(p.edic)}</ul></div>` : '',
   ].filter(Boolean);
@@ -2310,13 +2470,13 @@ function presDocHTML(p){
   return `<div class="pp" data-tipo="${p.tipo}">
     <header class="pp__top">${WM}<div class="pp__ref"><span class="pp__k">Presupuesto</span><span>${esc(fechaLarga(emit))}</span></div></header>
     <section class="pp__hero">
-      <div class="pp__eyebrow"><i></i>${esc(T.n)}</div>
+      <div class="pp__eyebrow"><i></i>${esc(nomServ(p))}</div>
       <h1 class="pp__title">${titleMix(p.proyecto.trim() || 'Presupuesto')}</h1>
       ${p.intro.trim() ? `<p class="pp__intro">${esc(up1(p.intro))}</p>` : ''}
       ${meta.length ? `<dl class="pp__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
     </section>
     ${ent.length ? `<section class="pp__sec"><h2 class="pp__h">Lo que <i>recibís</i></h2><ol class="pp__ent">${ent.map((x, i) => `<li><span>${pad(i + 1)}</span><b>${esc(up1(x.t))}</b></li>`).join('')}</ol></section>` : ''}
-    ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluye</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : ''}">${boxes.join('')}</div></section>` : ''}
+    ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluye</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : boxes.length === 3 ? ' three' : ''}">${boxes.join('')}</div></section>` : ''}
     <section class="pp__valor">
       <div class="pp__vl"><span class="pp__k">El valor</span>
         ${lns.length > 1 ? `<div class="pp__lines">${lns.map(([t, l]) => `<div class="pp__ln"><span>${t}</span><b>${monto(l, p)}</b></div>`).join('')}</div>`
@@ -2343,9 +2503,11 @@ function facDocHTML(p){
     T.grab && p.lugar.trim() ? ['Lugar', esc(p.lugar.trim())] : null,
     real ? ['Duración', esc(fmtDur(real))] : null,
   ].filter(Boolean);
-  const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${esc(up1(x.t))}</li>`).join('');
+  const lis = arr => arr.filter(x => x.t.trim()).map(x => `<li>${CK}<span>${esc(up1(x.t))}</span></li>`).join('');
   const eq = T.grab ? lis(p.grab.filter(usado)) : '', ed = T.edic ? lis(p.edic) : '';
+  const gu = servDe(p).guion ? lis(p.gui) : '';
   const boxes = [
+    gu ? `<div class="pp__box"><h3><span>Guion</span></h3><ul class="pp__list">${gu}</ul></div>` : '',
     eq ? `<div class="pp__box"><h3><span>Equipo usado</span>${real ? `<em>${esc(fmtDur(real))} de grabación</em>` : ''}</h3><ul class="pp__list">${eq}</ul></div>` : '',
     ed ? `<div class="pp__box"><h3><span>Edición</span></h3><ul class="pp__list">${ed}</ul></div>` : '',
   ].filter(Boolean);
@@ -2361,12 +2523,12 @@ function facDocHTML(p){
   return `<div class="pp pp--fac" data-tipo="${p.tipo}">
     <header class="pp__top">${WM}<div class="pp__ref"><span class="pp__k">Factura${nro ? ' N.º ' + esc(nro) : ''}</span><span>${esc(fechaLarga(emit))}</span>${p.pagada ? '<span class="pp__pagada">Pagada</span>' : ''}</div></header>
     <section class="pp__hero">
-      <div class="pp__eyebrow"><i></i>${esc(T.n)}</div>
+      <div class="pp__eyebrow"><i></i>${esc(nomServ(p))}</div>
       <h1 class="pp__title">${titleMix(p.proyecto.trim() || 'Factura')}</h1>
       ${meta.length ? `<dl class="pp__meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
     </section>
     ${ent.length ? `<section class="pp__sec"><h2 class="pp__h">Lo que <i>recibiste</i></h2><ol class="pp__ent">${ent.map((x, i) => `<li><span>${pad(i + 1)}</span><b>${esc(up1(x.t))}</b></li>`).join('')}</ol></section>` : ''}
-    ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluyó</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : ''}">${boxes.join('')}</div></section>` : ''}
+    ${boxes.length ? `<section class="pp__sec"><h2 class="pp__h">Qué <i>incluyó</i></h2><div class="pp__cols${boxes.length === 1 ? ' one' : boxes.length === 3 ? ' three' : ''}">${boxes.join('')}</div></section>` : ''}
     <section class="pp__valor">
       <div class="pp__vl"><span class="pp__k">Detalle</span>
         ${lns.length ? `<div class="pp__lines">${lns.map(([t, l]) => `<div class="pp__ln"><span>${t}</span><b>${monto(l, p)}</b></div>`).join('')}</div>` : `<p class="pp__vc">${esc(T.base)}</p>`}
@@ -2393,13 +2555,14 @@ function totalHTML(p, c = calcP(p)){
   const nota = Math.round(exacto) === c.total.ars ? '' : ` = ${fmtARS(exacto)}, redondeado`;
   return `<span class="lbl">Total</span><b>${fmtARS(c.total.ars)}</b><small>${fmtUSD(c.total.usd)} × ${fmtARS(c.r)}${nota}</small>`;
 }
+const fmtUSD2 = n => 'USD ' + n.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 function cobTxt(p){
   const n = horasDe(p.horas); if (!n) return '';
   if (!porHora(p)) return fmtDur(n);
-  const hs = cobradas(n);
-  return `${fmtDur(n)} → se ${hs === 1 ? 'cobra' : 'cobran'} <b>${hTxt(hs)}</b> × ${fmtUSD(num(p.hora))} = <b>${fmtUSD(hs * num(p.hora))}</b>`;
+  const min = Math.round(n * 60), exacto = min * num(p.hora) / 60, usd = grabUSD(min, p.hora);
+  return `${fmtDur(n)} × ${fmtUSD(num(p.hora))} la hora = <b>${fmtUSD(usd)}</b>${Math.abs(exacto - usd) > .004 ? ` <span>(${fmtUSD2(exacto)}, redondeado)</span>` : ''}`;
 }
-const COB_AYUDA = 'Se cobra cada hora empezada: 20 minutos cuentan como 1 hora.';
+const COB_AYUDA = 'Se cobra el tiempo exacto, minuto a minuto, redondeado al dólar.';
 function horasHTML(p, lbl){
   return `<div class="phoras"><label class="dato"><span>${lbl}</span><input data-pb="horas" value="${esc(p.horas)}" autocomplete="off" placeholder="Ej.: 1:20 o 40 min" aria-label="${lbl}"></label>
     <p class="phoras__cob" id="horas-cob">${cobTxt(p) || COB_AYUDA}</p></div>`;
@@ -2407,7 +2570,7 @@ function horasHTML(p, lbl){
 function grabCell(p, c){
   if (!porHora(p)) return '<small>Poné lo que vale la hora.</small>';
   if (!c.grab) return '<small>Falta cuánto duró.</small>';
-  return `${c.grab.hs} h = ${fmtUSD(c.grab.usd)}${c.r ? `<small>${fmtARS(c.grab.ars)}</small>` : ''}`;
+  return `${fmtDur(c.grab.min / 60)} = ${fmtUSD(c.grab.usd)}${c.r ? `<small>${fmtARS(c.grab.ars)}</small>` : ''}`;
 }
 function cotMetaHTML(p){
   const v = p.cot ? p.cot.v : 0;
@@ -2427,13 +2590,18 @@ function valorHTML(p){
   const c = calcP(p), T = TIPOP[p.tipo];
   return `<section class="pcard pval" id="pval">
     <div class="pcard__h"><h3>El <i>valor</i></h3><span class="pcard__sub">Ponelo en dólares: aparece en pesos con el dólar blue, redondeado.</span></div>
+    ${servDe(p).guion ? `<div class="pval__row">
+      <input class="in pval__t" data-pb="cguion" value="${esc(p.cguion || 'Guion')}" placeholder="Guion" autocomplete="off" aria-label="Qué se cobra del guion">
+      <label class="pval__usd"><span>USD</span><input data-pb="pguion" value="${esc(p.pguion)}" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Precio del guion en dólares"></label>
+      <span class="pval__ars" id="ars-gui">${calcCell(c.gui, c)}</span>
+    </div>` : ''}
     ${T.grab ? `<div class="pval__row pval__row--h">
       <span class="pval__t pval__lbl">Grabación<small>${COB_AYUDA}</small></span>
       <label class="pval__usd"><span>USD</span><input data-pb="hora" value="${esc(p.hora)}" inputmode="decimal" placeholder="${TARIFA_HORA}" autocomplete="off" aria-label="Lo que vale la hora de grabación, en dólares"><em>/ hora</em></label>
       <span class="pval__ars" id="ars-grab">${grabCell(p, c)}</span>
     </div>` : ''}
     ${conBase(p) ? `<div class="pval__row">
-      <input class="in pval__t" data-pb="concepto" value="${esc(p.concepto)}" placeholder="${esc(baseDe(p.tipo, p.hora) || T.base)}" autocomplete="off" aria-label="Qué se cobra">
+      <input class="in pval__t" data-pb="concepto" value="${esc(p.concepto)}" placeholder="${esc(baseDe(p.tipo, p.hora) || T.base)}" autocomplete="off" aria-label="Qué se cobra de la edición">
       <label class="pval__usd"><span>USD</span><input data-pb="precio" value="${esc(p.precio)}" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Precio en dólares"></label>
       <span class="pval__ars" id="ars-base">${calcCell(c.base, c)}</span>
     </div>` : ''}
@@ -2454,8 +2622,11 @@ function valorHTML(p){
     </div>
   </section>`;
 }
-const TIPOF = {completo: 'Grabaste y editaste.', edicion: 'Editaste material del cliente.', grabacion: 'Grabaste y entregaste el material.'};
-const tiposHTML = (p, desc) => `<div class="ptipos" role="radiogroup" aria-label="Qué incluye">${Object.entries(TIPOP).map(([k, t]) => `<button class="ptipo ${p.tipo === k ? 'on' : ''}" role="radio" aria-checked="${p.tipo === k}" data-act="p-tipo" data-t="${k}">${ico(PICO[k])}<b>${esc(t.n)}</b><span>${esc(desc(k, t))}</span></button>`).join('')}</div>`;
+const TIPOF = {completo: 'Grabaste y editaste.', edicion: 'Editaste material del cliente.', grabacion: 'Grabaste y entregaste el material.', guion: 'Escribiste el guion.'};
+const SDESC = {guion: 'La idea, las escenas y los diálogos.', grab: 'El rodaje, con tu equipo.', edic: 'El montaje, el color y el sonido.'};
+const SDESCF = {guion: 'Escribiste el guion.', grab: 'Grabaste.', edic: 'Editaste.'};
+const tiposHTML = (p, desc) => { const sv = servDe(p); return `<p class="pcard__lbl ptipos__lbl">Qué incluye<span>Tocá para sumar o sacar: puede ser una sola cosa o varias.</span></p>
+  <div class="ptipos" role="group" aria-label="Qué incluye">${SERV.map(([k, n]) => `<button class="ptipo ${sv[k] ? 'on' : ''}" aria-pressed="${sv[k]}" data-act="p-serv" data-s="${k}">${ico(SICO[k])}<i class="ptipo__ck">${ico(UI.check)}</i><b>${n}</b><span>${esc(desc(k))}</span></button>`).join('')}</div>`; };
 function grabCardF(p){
   return `<section class="pcard" id="pl-grab">
     <div class="pcard__h"><h3>La <i>grabación</i></h3><span class="pcard__sub">Cuánto duró y con qué equipo.</span></div>
@@ -2471,7 +2642,7 @@ function vArmarF(p){
     <header class="cab">
       <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
       <textarea class="in cab__tit" rows="1" data-pb="proyecto" placeholder="Qué video fue" aria-label="Nombre del trabajo">${esc(p.proyecto)}</textarea>
-      ${tiposHTML(p, k => TIPOF[k])}
+      ${tiposHTML(p, k => SDESCF[k])}
       <div class="datos pdatos">
         <label class="dato"><span>Factura N.º</span><input data-pb="numero" value="${esc(p.numero)}" inputmode="numeric" autocomplete="off" placeholder="0001" aria-label="Número de factura"></label>
         <label class="dato"><span>Fecha</span>${fechaHTML('data-pb="fecha"', p.fecha, 'Fecha de la factura')}</label>
@@ -2479,6 +2650,7 @@ function vArmarF(p){
         <label class="dato"><span>Lugar</span><input data-pb="lugar" value="${esc(p.lugar)}" placeholder="Opcional" autocomplete="off" spellcheck="false" aria-label="Lugar de la grabación"></label>` : ''}
       </div>
     </header>
+    ${servDe(p).guion ? plistHTML(p, 'gui', 'El <i>guion</i>', 'Lo que hiciste en el guion.', 'Ej.: Storyboard') : ''}
     ${T.grab ? grabCardF(p) : ''}
     ${T.edic ? plistHTML(p, 'edic', 'La <i>edición</i>', 'Lo que hiciste en la edición.', 'Ej.: Subtítulos') : ''}
     ${plistHTML(p, 'ent', 'Lo que <i>entregaste</i>', 'Lo que se llevó el cliente.', 'Ej.: 3 reels en vertical')}
@@ -2504,7 +2676,7 @@ function vArmar(p){
     <header class="cab">
       <input class="in cab__cli" data-pb="cliente" value="${esc(p.cliente)}" placeholder="Cliente" autocomplete="off" spellcheck="false" aria-label="Cliente">
       <textarea class="in cab__tit" rows="1" data-pb="proyecto" placeholder="Nombre del proyecto" aria-label="Nombre del proyecto">${esc(p.proyecto)}</textarea>
-      ${tiposHTML(p, (k, t) => t.d)}
+      ${tiposHTML(p, k => SDESC[k])}
       <div class="datos pdatos">
         <label class="dato"><span>Fecha</span>${fechaHTML('data-pb="fecha"', p.fecha, 'Fecha del presupuesto')}</label>
         ${T.grab ? `<label class="dato"><span>Rodaje</span><input data-pb="rodaje" value="${esc(p.rodaje)}" placeholder="A definir" autocomplete="off" spellcheck="false" aria-label="Fecha del rodaje"><button type="button" class="dato__cal" data-cal-txt aria-haspopup="dialog" aria-expanded="false" aria-label="Elegir el día del rodaje en el calendario">${ico(UI.cal)}</button></label>
@@ -2514,6 +2686,7 @@ function vArmar(p){
       <label class="idea"><span>La idea</span><textarea class="in" rows="1" data-pb="intro" placeholder="Opcional. En una frase, qué vamos a hacer.">${esc(p.intro)}</textarea></label>
     </header>
     ${plistHTML(p, 'ent', 'Lo que <i>recibe</i>', 'Lo que se lleva el cliente.', 'Ej.: 2 videoclips en horizontal')}
+    ${servDe(p).guion ? plistHTML(p, 'gui', 'El <i>guion</i>', 'Lo que incluye el guion.', 'Ej.: Storyboard') : ''}
     ${T.grab ? plistHTML(p, 'grab', 'La <i>grabación</i>', 'El equipo y lo que incluye el rodaje.', 'Agregar equipo') : ''}
     ${T.edic ? plistHTML(p, 'edic', 'La <i>edición</i>', 'Lo que hacés en edición.', 'Ej.: Subtítulos') : ''}
     ${valorHTML(p)}
@@ -2543,11 +2716,11 @@ addEventListener('resize', () => { if (PM() && S.pview === 'ver') fitPreview(); 
 function listPHTML(){
   const q = (S.q || '').toLowerCase().trim(), F = S.modo === 'fac', mios = S.pres.filter(enModo);
   if (!mios.length) return `<p class="side__empty">Todavía no tenés ${F ? 'facturas' : 'presupuestos'}.</p>`;
-  const list = [...mios].sort((a, b) => b.editado - a.editado).filter(p => !q || `${p.cliente} ${p.proyecto} ${TIPOP[p.tipo].n} ${p.numero}`.toLowerCase().includes(q));
+  const list = [...mios].sort((a, b) => b.editado - a.editado).filter(p => !q || `${p.cliente} ${p.proyecto} ${nomServ(p)} ${p.numero}`.toLowerCase().includes(q));
   if (!list.length) return `<p class="side__empty">Nada con “${esc(S.q)}”.</p>`;
   return list.map(p => {
     const c = calcP(p), tot = !c.total.usd ? '' : c.total.ars && p.moneda !== 'usd' ? fmtARS(c.total.ars) : fmtUSD(c.total.usd);
-    const meta = F ? [p.numero.trim() ? 'N.º ' + p.numero.trim() : '', p.pagada ? 'Pagada' : 'Sin pagar', tot] : [TIPOP[p.tipo].n, tot];
+    const meta = F ? [p.numero.trim() ? 'N.º ' + p.numero.trim() : '', p.pagada ? 'Pagada' : 'Sin pagar', tot] : [nomServ(p), tot];
     return `<button class="gi ${p.id === S.curP ? 'on' : ''}" data-act="open-p" data-id="${p.id}"><span class="gi__cli">${esc(p.cliente || 'Sin cliente')}</span><span class="gi__tit">${esc(p.proyecto || 'Sin nombre')}</span><span class="gi__meta">${esc([...meta, ago(p.editado)].filter(Boolean).join(' · '))}</span></button>`;
   }).join('');
 }
@@ -2563,11 +2736,11 @@ const presMainHTML = p => S.pview === 'ver' ? vVer(p) : vArmar(p);
 function presEmptyHTML(){
   if (S.modo === 'fac') return `<div class="welcome welcome--in"><span class="side__app">Facturas</span>
     <h1>Tu primera <i>factura</i></h1>
-    <p>Para cobrar un trabajo que ya hiciste. Elegís si fue grabación, edición o las dos, ponés cuánto duró la grabación y el equipo que usaste, y el total se calcula solo.</p>
+    <p>Para cobrar un trabajo que ya hiciste. Elegís qué hiciste (guion, grabación, edición o varias), ponés el precio de cada cosa y cuánto duró la grabación, y el total se calcula solo.</p>
     <div class="welcome__row"><button class="btn-y" data-act="new-p">${ico(UI.plus)} Nueva factura</button></div></div>`;
   return `<div class="welcome welcome--in"><span class="side__app">Presupuestos</span>
     <h1>Tu primer <i>presupuesto</i></h1>
-    <p>Elegí si es grabación y edición, solo edición o solo grabación. Ponés el precio en dólares y aparece en pesos con el dólar blue del día.</p>
+    <p>Elegí qué incluye: guion, grabación, edición o varias. Ponés el precio de cada cosa en dólares y aparece en pesos con el dólar blue del día.</p>
     <div class="welcome__row"><button class="btn-y" data-act="new-p">${ico(UI.plus)} Nuevo presupuesto</button><button class="btn-g" data-act="modo" data-m="guiones">Ir a guiones</button></div></div>`;
 }
 function renderPres(app){
@@ -2595,10 +2768,12 @@ function renderMainP(){
 function newPHTML(){
   if (S.modo === 'fac') return `${sheetHead('Nueva factura', '¿Qué <i>hiciste</i>?')}
     <p class="sh__sub">El número se pone solo. Arranca con el equipo y los datos de pago de tu última factura. Todo se puede cambiar después.</p>
-    <div class="tpl-grid">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(TIPOF[k])}</span></button>`).join('')}</div>`;
+    <div class="tpl-grid tpl-grid--4">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(TIPOF[k])}</span></button>`).join('')}</div>
+    <p class="sh__sub sh__nota">Después podés sumar o sacar guion, grabación o edición.</p>`;
   return `${sheetHead('Nuevo presupuesto', '¿Qué vas a <i>cotizar</i>?')}
     <p class="sh__sub">Arranca con el equipo y las condiciones de tu último presupuesto de ese tipo. Todo se puede cambiar después.</p>
-    <div class="tpl-grid">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>`;
+    <div class="tpl-grid tpl-grid--4">${Object.entries(TIPOP).map(([k, t]) => `<button class="tpl" data-act="tpl-p" data-t="${k}"><span class="tpl__ico">${ico(PICO[k])}</span><b>${esc(t.n)}</b><span>${esc(t.d)}</span></button>`).join('')}</div>
+    <p class="sh__sub sh__nota">Después podés sumar o sacar guion, grabación o edición.</p>`;
 }
 function morePHTML(p){
   return `${sheetHead('Opciones', esc(p.proyecto || 'Sin nombre'))}
@@ -2631,18 +2806,31 @@ function setPBind(path, val){
   if (k === 'cliente' || k === 'proyecto') {
     const c = $('.top__crumb'); if (c) { $('span', c).textContent = p.cliente || 'Sin cliente'; $('b', c).textContent = p.proyecto || 'Sin nombre'; }
   }
-  if (['precio', 'ex', 'cotv', 'moneda', 'horas', 'hora'].includes(k)) updCalc(p);
+  if (['precio', 'pguion', 'ex', 'cotv', 'moneda', 'horas', 'hora'].includes(k)) updCalc(p);
   touch(p);
-  if (['cliente', 'proyecto', 'precio', 'ex', 'cotv', 'moneda', 'horas', 'hora', 'numero'].includes(k)) renderSideList();
+  if (['cliente', 'proyecto', 'precio', 'pguion', 'ex', 'cotv', 'moneda', 'horas', 'hora', 'numero'].includes(k)) renderSideList();
 }
 function updCalc(p){
   const c = calcP(p);
   const set = (sel, h) => { const el = $(sel); if (el) el.innerHTML = h; };
   set('#ars-base', calcCell(c.base, c));
+  set('#ars-gui', calcCell(c.gui, c));
   set('#ars-grab', grabCell(p, c));
   set('#horas-cob', cobTxt(p) || COB_AYUDA);
   c.ex.forEach(e => set(`[data-ars-ex="${e.x.id}"]`, calcCell(e, c)));
   set('#ptotal', totalHTML(p, c));
+}
+// Al cambiar lo que incluye, lo que todavía no tocaste pasa a lo de siempre de ese tipo
+function cambiarTipo(p, t){
+  const old = p.tipo, sinTocar = (arr, def) => !arr.some(x => x.t.trim()) || arr.map(x => x.t.trim()).join('\n') === def.join('\n');
+  if (sinTocar(p.ent, PDEF.ent[old])) p.ent = mkItems(PDEF.ent[t]);
+  if (!p.entrega.trim() || p.entrega === PDEF.entrega[old]) p.entrega = PDEF.entrega[t];
+  if (!p.concepto.trim() || p.concepto === TIPOP[old].base || p.concepto === baseDe(old, p.hora)) p.concepto = baseDe(t, p.hora) || TIPOP[t].base;
+  if (TIPOP[t].grab && !p.grab.length) p.grab = mkItems(PDEF.grab);
+  if (TIPOP[t].grab && !p.horas.trim() && !isF(p)) p.horas = '2';
+  if (TIPOP[t].grab && !num(p.hora)) p.hora = String(TARIFA_HORA);
+  if (TIPOP[t].edic && !p.edic.length) p.edic = mkItems(isF(p) ? sinCorr(PDEF.edic) : PDEF.edic);
+  p.tipo = t;
 }
 function addPItem(k, text){
   const p = curP(); const t = String(text || '').trim(); if (!p || !t || !Array.isArray(p[k])) return;
@@ -2654,14 +2842,9 @@ function addPItem(k, text){
 }
 function pdfPres(){
   const p = curP(); if (!p) return;
-  $('#print').innerHTML = docOf(p);
-  document.body.classList.add('print-pres');
-  const old = document.title;
-  document.title = [isF(p) ? ('Factura ' + p.numero.trim()).trim() : 'Presupuesto', p.cliente.trim(), p.proyecto.trim()].filter(Boolean).join(' · ');
-  const done = () => { document.title = old; document.body.classList.remove('print-pres'); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
   closeSheet();
-  setTimeout(() => { try { window.print(); } catch (e) { toast('No se pudo abrir la impresión.'); } }, 80);
+  pdfDescargar([isF(p) ? ('Factura ' + p.numero.trim()).trim() : 'Presupuesto', p.cliente.trim(), p.proyecto.trim()].filter(Boolean).join(' · '),
+    [{html: docOf(p), bg: '#0b0a07', mt2: 40}]);
 }
 
 /* ================= Eventos ================= */
@@ -2800,16 +2983,15 @@ function onClick(ev){
     case 'pview':
       S.pview = d.v === 'ver' ? 'ver' : 'armar'; S.screen = 'doc'; document.body.classList.remove('show-list');
       renderMainP(); scrollTo({top: 0}); break;
-    case 'p-tipo': {
-      const p = curP(); if (!p || p.tipo === d.t || !TIPOP[d.t]) break;
-      const old = p.tipo, sinTocar = (arr, def) => !arr.some(x => x.t.trim()) || arr.map(x => x.t.trim()).join('\n') === def.join('\n');
-      if (sinTocar(p.ent, PDEF.ent[old])) p.ent = mkItems(PDEF.ent[d.t]);
-      if (!p.entrega.trim() || p.entrega === PDEF.entrega[old]) p.entrega = PDEF.entrega[d.t];
-      if (!p.concepto.trim() || p.concepto === TIPOP[old].base || p.concepto === baseDe(old, p.hora)) p.concepto = baseDe(d.t, p.hora) || TIPOP[d.t].base;
-      if (TIPOP[d.t].grab && !p.grab.length) p.grab = mkItems(PDEF.grab);
-      if (TIPOP[d.t].grab && !p.horas.trim() && !isF(p)) p.horas = '2';
-      if (TIPOP[d.t].edic && !p.edic.length) p.edic = mkItems(PDEF.edic);
-      p.tipo = d.t; touch(p); renderMainP(); renderSideList(); break; }
+    case 'p-serv': {   // sumar o sacar guion, grabación o edición
+      const p = curP(); if (!p || !SERV.some(([k]) => k === d.s)) break;
+      const sv = servDe(p); sv[d.s] = !sv[d.s];
+      if (!sv.guion && !sv.grab && !sv.edic) { toast('Tiene que quedar al menos una.'); break; }
+      p.guion = sv.guion;
+      if (sv.guion && !p.gui.some(x => x.t.trim())) p.gui = mkItems(isF(p) ? sinCorr(PDEF.gui) : PDEF.gui);
+      const nt = tipoDe(sv.grab, sv.edic);
+      if (nt !== p.tipo) cambiarTipo(p, nt);
+      touch(p); renderMainP(); renderSideList(); break; }
     case 'p-del-item': {
       const p = curP(); if (!p || !Array.isArray(p[d.l])) break;
       p[d.l] = p[d.l].filter(x => x.id !== d.i); touch(p);
@@ -2837,6 +3019,9 @@ function onClick(ev){
       break; }
     case 'more-p': { const p = curP(); if (p) openSheet(morePHTML(p), {type: 'menu'}); break; }
     case 'pdf-p': pdfPres(); break;
+    case 'pdf-bajar': pdfBajar(); closeBusy(); toast('PDF descargado'); break;
+    case 'pdf-share': if (PDF_OUT) navigator.share({files: [PDF_OUT.file], title: PDF_OUT.file.name.replace(/\.pdf$/, '')}).catch(() => {}); break;
+    case 'pdf-cerrar': closeBusy(); break;
     case 'dup-p': {
       const p = curP(); if (!p) break;
       const c = normalizeP(Object.assign(clone(p), {id: 'p-' + uid(), proyecto: (p.proyecto || 'Sin nombre') + ' (copia)', creado: Date.now(), editado: Date.now(),

@@ -697,40 +697,40 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
 @media print{
   @page{size:A4;margin:13mm 12mm}
   @page portada{margin:0}
-  :root{color-scheme:light}
   html,body{background:#fff !important}
-  body{color-scheme:light;--ground:#fff;--ink:#15120a;--ink2:rgba(21,18,10,.74);--ink3:rgba(21,18,10,.52);--ink4:rgba(21,18,10,.28);--line:rgba(21,18,10,.13);--line2:rgba(21,18,10,.22);--acc:#7a5d00;--mark:#ffd600;--markInk:#0b0a07;--card:transparent;--card2:rgba(21,18,10,.04);
-    color:var(--ink);font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #app,.glow,.grain,.modal,.toast,.busy{display:none !important}
   #print{display:block}
-  .doc{max-width:none;padding:0}
-  .cover{page:portada;border-radius:0;height:297mm;overflow:hidden;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;padding:24mm 22mm 20mm;break-after:page;border:0}
-  .cover::after{display:none}
-  .cover__title{font-size:76pt}
-  .nec{padding:0 0 24px;break-inside:avoid}
-  .nec__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .nec__col{border-color:var(--line2)}
-  .esc{padding:26px 0 8px;break-inside:auto}
-  .esc__head{break-after:avoid;break-inside:avoid;margin-bottom:14px}
-  .esc__num b{font-size:56px}
-  .esc__t{font-size:26px}
-  .tomas__head{break-after:avoid}
-  .tomas__head,.toma{grid-template-columns:132px minmax(0,1fr) minmax(0,1.25fr);gap:18px}
-  .toma{break-inside:avoid;padding:12px 0}
-  .chip__frame,.rp__frame{color:#15120a}
-  .chip__let,.rp__frame b{box-shadow:0 0 0 2px #fff}
-  .chip{margin:-8px -8px -8px 0;width:calc(100% + 8px)}
-  .cell.a{font-size:15px}
-  .cell.v{font-size:12px}
-  .firma{break-inside:avoid}
-  .pr-sec{break-before:page}
-  .rod__nec,.rp{break-inside:avoid;background:transparent}
-  .rod__lugar{break-after:avoid;break-inside:avoid}
-  .rp.done{opacity:1}
-  .rp__check{display:none}
-  .lib__ln{font-size:16px;break-inside:avoid}
-  .int{border-color:rgba(21,18,10,.35)}
 }
+/* Cómo sale el guion en PDF (y al imprimir): en blanco, como papel. #print y el armado del PDF usan .pdfmode */
+.pdfmode{color-scheme:light}
+.pdfmode{color-scheme:light;--ground:#fff;--ink:#15120a;--ink2:rgba(21,18,10,.74);--ink3:rgba(21,18,10,.52);--ink4:rgba(21,18,10,.28);--line:rgba(21,18,10,.13);--line2:rgba(21,18,10,.22);--acc:#7a5d00;--mark:#ffd600;--markInk:#0b0a07;--card:transparent;--card2:rgba(21,18,10,.04); color:var(--ink);font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pdfmode .doc{max-width:none;padding:0}
+.pdfmode .cover{page:portada;border-radius:0;height:297mm;overflow:hidden;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;padding:24mm 22mm 20mm;break-after:page;border:0}
+.pdfmode .cover::after{display:none}
+.pdfmode .cover__title{font-size:76pt}
+.pdfmode .nec{padding:0 0 24px;break-inside:avoid}
+.pdfmode .nec__grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pdfmode .nec__col{border-color:var(--line2)}
+.pdfmode .esc{padding:26px 0 8px;break-inside:auto}
+.pdfmode .esc__head{break-after:avoid;break-inside:avoid;margin-bottom:14px}
+.pdfmode .esc__num b{font-size:56px}
+.pdfmode .esc__t{font-size:26px}
+.pdfmode .tomas__head{break-after:avoid}
+.pdfmode .tomas__head,.pdfmode .toma{grid-template-columns:132px minmax(0,1fr) minmax(0,1.25fr);gap:18px}
+.pdfmode .toma{break-inside:avoid;padding:12px 0}
+.pdfmode .chip__frame,.pdfmode .rp__frame{color:#15120a}
+.pdfmode .chip__let,.pdfmode .rp__frame b{box-shadow:0 0 0 2px #fff}
+.pdfmode .chip{margin:-8px -8px -8px 0;width:calc(100% + 8px)}
+.pdfmode .cell.a{font-size:15px}
+.pdfmode .cell.v{font-size:12px}
+.pdfmode .firma{break-inside:avoid}
+.pdfmode .pr-sec{break-before:page}
+.pdfmode .rod__nec,.pdfmode .rp{break-inside:avoid;background:transparent}
+.pdfmode .rod__lugar{break-after:avoid;break-inside:avoid}
+.pdfmode .rp.done{opacity:1}
+.pdfmode .rp__check{display:none}
+.pdfmode .lib__ln{font-size:16px;break-inside:avoid}
+.pdfmode .int{border-color:rgba(21,18,10,.35)}
 
 /* ---- chrismihura.com/guiones: entrar y links vivos ---- */
 .welcome__login{margin-top:44px;font-size:12.5px;font-weight:600;color:var(--ink3);text-decoration:underline;text-underline-offset:4px;padding:8px 10px}
@@ -755,6 +755,14 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
 .ptipo:hover{border-color:var(--ink3);background:var(--card)}
 .ptipo.on{border-color:var(--yellow);background:rgba(255,214,0,.07)}
 .ptipo.on svg{color:var(--yellow)}
+.ptipo{position:relative}
+.ptipo__ck{position:absolute;top:11px;right:11px;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line2);display:grid;place-items:center;transition:background .2s,border-color .2s}
+.ptipo__ck svg{width:12px !important;height:12px !important;margin:0 !important;color:#0b0a07 !important;opacity:0;stroke-width:2.6}
+.ptipo.on .ptipo__ck{background:var(--yellow);border-color:var(--yellow)}
+.ptipo.on .ptipo__ck svg{opacity:1}
+.ptipos__lbl{margin:2px 0 8px}
+.tpl-grid--4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sh__nota{margin-top:14px;font-size:12.5px}
 body.paper .ptipo.on{background:rgba(255,214,0,.22)}
 body.paper .ptipo.on svg{color:var(--acc)}
 .pdatos{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
@@ -871,13 +879,20 @@ body.paper .pp-stage .pp{box-shadow:0 30px 70px -30px rgba(60,40,0,.55)}
 .pp__ent b{font-family:var(--serif);font-weight:400;font-size:20px;letter-spacing:-.015em;line-height:1.2}
 .pp__cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .pp__cols.one{grid-template-columns:1fr}
+.pp__cols.three{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+/* Con guion, grabación y edición: tres cajas más compactas, para que todo entre en una hoja */
+.pp__cols.three .pp__box{padding:12px 14px 8px;border-radius:16px}
+.pp__cols.three .pp__box h3{flex-direction:column;align-items:flex-start;gap:1px;min-height:0;margin-bottom:6px}
+.pp__cols.three .pp__box h3 em{font-size:13.5px}
+.pp__cols.three .pp__list li{font-size:11.5px;line-height:1.35;gap:7px;padding:2px 0}
+.pp__cols.three .pp__ck{width:13px;height:13px}
 .pp__box{border:1px solid var(--l);border-radius:18px;padding:14px 20px 9px;background:rgba(246,238,216,.035);break-inside:avoid}
 .pp__box h3{display:flex;justify-content:space-between;align-items:center;min-height:22px;gap:10px;margin:0 0 4px;font-size:9.5px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--y)}
 .pp__box h3 em{font-style:normal;font-family:var(--serif);font-size:15px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--c2)}
 .pp__list{list-style:none;margin:0;padding:0}
 .pp__cols.one .pp__list{columns:2;column-gap:30px}
 .pp__list li{display:flex;gap:10px;align-items:flex-start;padding:2.5px 0;font-size:13px;line-height:1.4;break-inside:avoid}
-.pp__list li::before{content:"";flex:none;width:15px;height:15px;margin-top:1px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd600' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7'/%3E%3C/svg%3E") center/contain no-repeat}
+.pp__ck{flex:none;width:15px;height:15px;margin-top:1px}
 .pp__valor{margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px 34px;padding:20px 26px 20px;border-radius:24px;background:#ffd600;color:#0b0a07;break-inside:avoid}
 .pp__valor .pp__k{color:rgba(11,10,7,.55)}
 .pp__vc{font-family:var(--serif);font-size:23px;letter-spacing:-.015em;line-height:1.2;margin:8px 0 0;max-width:330px}
@@ -900,7 +915,7 @@ body.paper .pp-stage .pp{box-shadow:0 30px 70px -30px rgba(60,40,0,.55)}
 .pp__dp{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;padding:13px 14px 13px 16px;border:1px solid var(--l);border-radius:14px;background:#15120b}
 .pp__dp .pp__k{grid-column:1/-1}
 .pp__dp b{font-family:var(--serif);font-weight:500;font-size:22px;letter-spacing:-.01em;line-height:1.2;overflow-wrap:anywhere}
-.pp__dp b.num{font-family:var(--sans);font-size:13.5px;font-weight:600;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.pp__dp b.num{font-family:var(--sans);font-size:14px;font-weight:600;letter-spacing:0}   /* sin espaciado extra: en el PDF los números salían separados */
 .pp__copy{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:20px;background:var(--y);color:#0b0a07 !important;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
 .pp__copy svg{width:13px;height:13px;stroke-width:2}
 .pp__copy:active{transform:scale(.96)}
@@ -936,6 +951,13 @@ body.paper .pp-stage .pp{box-shadow:0 30px 70px -30px rgba(60,40,0,.55)}
   body.print-pres #print .pp{page:pres;width:210mm;min-height:296.6mm;overflow:visible;border-radius:0;box-shadow:none}
   .pp::after{display:none}
 }
+.pdfmode .pp{width:794px;min-height:1123px;overflow:visible;border-radius:0;box-shadow:none}
+.pdfmode .pp::after,.pdfmode .cover::after{display:none}
+/* Donde se arma el PDF: invisible, detrás de todo */
+#pdfw{position:fixed;left:0;top:0;width:794px;opacity:0;pointer-events:none;z-index:-1}
+.busy__ico.quieto{animation:none}
+.busy__btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:8px}
+.busy__file{font-size:12px !important;color:var(--ink3) !important;word-break:break-word}
 
 /* ---------- Inicio: elegir entre guiones y presupuestos ---------- */
 .side__brand{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
