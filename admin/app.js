@@ -836,7 +836,7 @@ const BK_VALORES = `   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa
    - "foco": el nombre de quien está en foco, si el guion lo dice o se entiende. "" si no.
    - "detalle": si "plano" es detalle, qué cosa se ve de cerca (una de "cosas"; "puerta" es el timbre).
    - "mueve": "" si la cámara está quieta; der o izq si se mueve de costado o acompaña a alguien; acerca o aleja si se acerca o se aleja.`;
-/* Segunda vuelta: la IA mira cada dibujo que hizo (como imagen) y corrige el que no tiene sentido */
+/* Segunda vuelta: el organizador mira cada dibujo que hizo (como imagen) y corrige el que no tiene sentido */
 function promptRevision(g, items){
   const NP = nombresPlanos(g);
   const lista = items.map(({e}, i) => {
@@ -1628,7 +1628,7 @@ function pasosCli(e){
 /* ---- Boceto de cada escena ----
    Un dibujo simple de lo que ve la cámara en la escena, para que el cliente la entienda de un vistazo:
    dónde pasa, las cosas que importan, quién está y desde dónde mira la cámara (qué tan cerca, de perfil,
-   sobre el hombro de alguien, desde arriba, quién está en foco, si se mueve). Lo arma la IA al organizar
+   sobre el hombro de alguien, desde arriba, quién está en foco, si se mueve). Lo arma el organizador
    (e.boceto), leyendo el guion, sus planos y la "Imagen" que escribiste, y después mira el dibujo hecho
    para ver si tiene sentido. Si no lo hay, sale de lo que dice la escena y de su primer plano.
    Siempre en el formato del video: vertical, horizontal o cuadrado. Las personas van sin color: son
@@ -1718,7 +1718,7 @@ function genteDe(e, tv){
   if (CAST_RE) (tv.map(va => va.video).join('\n').match(new RegExp(CAST_RE.source, 'giu')) || []).forEach(add);
   return [...out.values()];
 }
-// La cámara, cuando la IA no la dijo: el primer plano que se graba de la escena, su nombre y lo que escribiste
+// La cámara, cuando el organizador no la dijo: el primer plano que se graba de la escena, su nombre y lo que escribiste
 function camAuto(g, e, nombres){
   const tk = e.tomas.find(t => seGraba(byId(g.planos, t.plano))), p = tk ? byId(g.planos, tk.plano) : null;
   const txt = normTxt([e.imagen, e.titulo, camEscena(e), p ? p.det : '', tk ? tk.video : ''].join('\n'));
@@ -2290,7 +2290,7 @@ function bocetoSVG(g, b, noche, o = {}){
   if (!r && b.plano !== 'amplio') r = bkCerca(b, W, H, noche, id);
   if (!r) r = bkAmplio(b, W, H, noche, id);
   const m = Math.min(W, H);
-  // Con o.etiquetas, el nombre arriba de cada persona: para que la IA revise el dibujo
+  // Con o.etiquetas, el nombre arriba de cada persona: para que el organizador revise el dibujo
   let et = '';
   if (o.etiquetas) {   // si dos nombres quedan muy juntos, uno va más arriba para que no se pisen
     const L = r.et.filter(x => x[2]).map(([x, y, t]) => ({x: Math.min(W - 26, Math.max(26, x)), y: Math.max(12, y), t})).sort((a, c) => a.x - c.x);
@@ -2339,7 +2339,7 @@ function bocetoHTML(g, e, o = {}){
   const txt = [r !== e ? `Como en la escena ${g.escenas.indexOf(r) + 1}` : '', bkTexto(b)].filter(Boolean).join(' · ');
   return `<figure class="bk"><div class="bk__fr">${svg}</div>${txt ? `<figcaption class="bk__cap">${esc(txt)}</figcaption>` : ''}</figure>`;
 }
-// El dibujo como imagen (fondo blanco, con los nombres), para que la IA lo mire y diga si tiene sentido
+// El dibujo como imagen (fondo blanco, con los nombres), para que el organizador lo mire y diga si tiene sentido
 const BK_CSS_PNG = 'svg{fill:none;stroke:#111;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.k{fill:#fff}.o{fill:#111;stroke:none}.h{stroke:#fff;stroke-width:5}'
   + '.h2{stroke:#fff;stroke-width:3.5}.f{opacity:.45}.f .t2{opacity:.6}.f .luz{fill:#c90;stroke:none}.f .haz{stroke-dasharray:2 4}.pa{opacity:.6}.s{opacity:.8}.x{opacity:.45}'
   + '.dz{opacity:.6}.dz path,.dz circle{stroke-width:2.6}.mva{stroke:#c90;stroke-width:2}.et{fill:#d00;stroke:#fff;stroke-width:3;paint-order:stroke;font:700 11px sans-serif}';
