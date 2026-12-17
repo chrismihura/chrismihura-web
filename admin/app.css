@@ -1242,7 +1242,6 @@ button.rt__in{cursor:pointer}
 .bk .dz{opacity:.6}
 .bk .dz path,.bk .dz circle{stroke-width:2.6}
 .bk .mva{stroke:var(--acc);stroke-width:2}
-.bk__cap{margin:10px 0 0;font-family:var(--sans);font-size:11.5px;line-height:1.45;color:var(--ink2)}
 /* Chiquito (Rodaje y Escribir): las líneas no se afinan al achicarse */
 .bk--mini .bk__fr{border-radius:8px}
 .bk--mini svg *{vector-effect:non-scaling-stroke}

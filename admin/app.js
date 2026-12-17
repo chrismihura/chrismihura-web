@@ -2300,19 +2300,6 @@ function bocetoSVG(g, b, noche, o = {}){
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Boceto de la escena"><defs><filter id="${id}-d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${r1(m / 110)}"/></filter>`
     + `<filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${r1(m / 260)}"/></filter></defs>${r.s}${bkMueve(b.mueve, W, H)}${et}</svg>`;
 }
-// Lo que dice debajo del dibujo: el plano, en palabras simples
-function bkTexto(b){
-  const o = [], pl = {amplio: 'Plano amplio', medio: 'Plano medio', primer: 'Primer plano', detalle: 'Detalle'}[b.plano] || '';
-  if (b.desde === 'arriba') o.push('Desde arriba');
-  else if (pl) o.push(pl + ((b.plano === 'primer' || b.plano === 'medio') && b.foco && !b.adelante ? ` de ${b.foco}` : ''));
-  if (b.desde === 'perfil') o.push(b.adelante ? `Desde el perfil de ${b.adelante}` : 'De perfil');
-  else if (b.desde === 'hombro') o.push(b.adelante ? `Sobre el hombro de ${b.adelante}` : 'Sobre el hombro');
-  else if (b.desde === 'atras') o.push('Desde atrás');
-  if (b.foco && b.adelante) o.push(`Foco en ${b.foco}`);
-  const mv = {izq: 'Cámara en movimiento', der: 'Cámara en movimiento', acerca: 'La cámara se acerca', aleja: 'La cámara se aleja'}[b.mueve];
-  if (mv) o.push(mv);
-  return o.join(' · ');
-}
 // "Igual a la escena 1": el dibujo es el de esa escena
 function bkRef(g, e){
   let r = e;
@@ -2336,8 +2323,7 @@ function bocetoHTML(g, e, o = {}){
   b = bkListo(b);
   const svg = bocetoSVG(g, b, r.dn === 'NOCHE');
   if (o.mini) return `<div class="bk bk--mini" aria-hidden="true"><div class="bk__fr">${svg}</div></div>`;
-  const txt = [r !== e ? `Como en la escena ${g.escenas.indexOf(r) + 1}` : '', bkTexto(b)].filter(Boolean).join(' · ');
-  return `<figure class="bk"><div class="bk__fr">${svg}</div>${txt ? `<figcaption class="bk__cap">${esc(txt)}</figcaption>` : ''}</figure>`;
+  return `<figure class="bk"><div class="bk__fr">${svg}</div></figure>`;   // sin texto abajo: el cliente ve solo el dibujo
 }
 // El dibujo como imagen (fondo blanco, con los nombres), para que el organizador lo mire y diga si tiene sentido
 const BK_CSS_PNG = 'svg{fill:none;stroke:#111;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.k{fill:#fff}.o{fill:#111;stroke:none}.h{stroke:#fff;stroke-width:5}'
