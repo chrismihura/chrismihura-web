@@ -775,7 +775,7 @@ function promptFor(g, list){
   return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, rápido y sin formato. Tu trabajo: entender la historia y ordenar ese borrador en un guion técnico de tomas, listo para grabar, sin cambiar sus ideas.
 
 Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta forma:
-{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0,"plano":"","desde":"","adelante":"","foco":"","detalle":"","mueve":"","lente":"","igual":0}}],
+{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"nada":false,"fondo":"","cosas":[],"sin":[],"gente":[{"nombre":"","pose":"","edad":"","tiene":""}],"extras":0,"plano":"","desde":"","adelante":"","foco":"","detalle":"","mueve":"","lente":"","igual":0}}],
  "planos":[{"id":"","enc":"","sop":"","mov":"","ang":"","det":"","lugar":""}],
  "necesitamos":{"personas":[],"lugares":[],"objetos":[],"vestuario":[]}}
 
@@ -812,7 +812,7 @@ Reglas:
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
 12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
-13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿es una cámara normal o un ojo de pez (como una cámara de timbre o una mirilla)? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
+13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿es una cámara normal o un ojo de pez (como una cámara de timbre o una mirilla)? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Leé la Imagen palabra por palabra: cuántas personas hay, si son nenes o grandes, cómo están (paradas, sentadas en una silla o en el piso), qué tienen en la mano, y todo lo que pide que NO esté ("sin sillas", "sin edificios" → van en "sin" y no los pongas en "cosas"). Si la escena es una pantalla en negro, un texto o un logo armado en edición, o la Imagen dice "sin imagen", no lleva dibujo: "nada": true. Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
 ${BK_VALORES}
 14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"? ¿cada "boceto" tiene sentido con su escena y coincide con su plano: desde dónde está la cámara, qué tan cerca y quién está en foco?
 
@@ -826,9 +826,14 @@ ${nec}
 Escenas para ordenar:
 ${escenas}`;
 }
-const BK_VALORES = `   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa, oficina, cocina, bar, fiesta, local, auto (adentro de un auto), estudio (fondo liso), escenario. "" si no se sabe.
-   - "cosas": hasta 4, las que más importan para entender lo que se ve: banco, mesa, silla, sillon, cama, escritorio, barra, mostrador, puerta, ventana, auto, bici, arbol, farol, planta, tele, cuadro, lampara, heladera, estante, notebook, celular, copa, taza (o mate), botella, plato (comida), papel, regalo, caja (un producto o un envío), bolsa, microfono.
-   - "gente": las personas que se ven, hasta 5, con el MISMO nombre que usa el guion ("" si no tienen nombre; nunca las voces en off ni quien pregunta), y su "pose": parado, sentado, caminando, saludando, bailando o celular (mirando el celular).
+const BK_VALORES = `   - "nada": true si la escena no lleva dibujo (pantalla en negro, un texto, un logo o una gráfica armada en edición, o la Imagen dice "sin imagen"); si no, false.
+   - "fondo" (dónde pasa): plaza, calle (o vereda), playa, campo, casa, oficina, cocina, bar, fiesta, local, auto (adentro de un auto), estudio (fondo liso), escenario. "" si no se sabe.
+   - "cosas": hasta 4, las que más importan para entender lo que se ve: banco, mesa, silla, sillon, cama, escritorio, barra, mostrador, puerta, ventana, auto, bici, arbol, farol, planta, tele, cuadro, lampara, heladera, estante, notebook, celular, copa, taza (o mate), botella, lata (de gaseosa o cerveza), plato (comida), papel, regalo, caja (un producto o un envío), bolsa, microfono, pelota, perro.
+   - "sin": lo que el autor pidió que NO esté en el dibujo (ej.: "sin sillas y sin edificios" → ["silla", "edificio"]): cualquiera de "cosas", o edificio, arbol, fondo (fondo vacío), gente (nadie de fondo), sol, luna, luces. [] si no pidió nada.
+   - "gente": las personas que se ven, hasta 5, con el MISMO nombre que usa el guion ("" si no tienen nombre; nunca las voces en off ni quien pregunta). Si la Imagen dice cuántas son ("dos nenes"), van esas. Cada una con:
+     · "pose": parado, sentado (en una silla, un banco o un sillón), piso (sentado en el piso, en el cordón de la vereda, en una escalera, en el pasto o en la arena), caminando, saludando, bailando o celular (mirando el celular).
+     · "edad": "nene" si es un nene o una nena (un chico chiquito, un hijo o un nieto chico); "" si es grande.
+     · "tiene": lo que tiene en la mano (celular, copa, taza, botella, lata, papel, regalo, caja, bolsa, microfono o pelota); "" si nada. Si la Imagen dice "dos nenes con una lata en la mano", cada uno tiene una.
    - "extras": cuánta gente más se ve de fondo, sin nombre (0 a 6).
    - "plano" (qué tan cerca está la cámara): amplio, medio, primer (primer plano) o detalle.
    - "desde" (dónde está la cámara): frente, perfil, hombro (sobre el hombro de alguien), atras (desde atrás) o arriba (cenital, mirando para abajo).
@@ -849,11 +854,11 @@ function promptRevision(g, items){
       + (p ? `Plano principal: ${planoLinea(NP.get(p.id) || '')}${p.det ? ` — ${p.det}` : ''}${planoTxt(p).ang ? ` — ${planoTxt(p).ang}` : ''}\n` : '')
       + `Lo que pasa: ${pasa || '—'}\nBoceto actual: ${JSON.stringify(e.boceto)}`;
   }).join('\n\n');
-  return `Sos asistente de ${NOMBRE}, director audiovisual. Ya ordenaste su guion y armaste un boceto por escena: un dibujo simple de lo que ve la cámara, para que el cliente entienda la escena. Ahora revisalos. Abajo van los dibujos, en el mismo orden que esta lista. En cada dibujo, el nombre de cada persona está escrito en rojo arriba de su cabeza; la que se ve con trazo grueso y borroso está adelante, cerca de la cámara, desenfocada. Las flechas amarillas indican que la cámara se mueve. Si el dibujo es redondo, con las esquinas rayadas y las líneas curvadas, es un lente ojo de pez (como una cámara de timbre).
+  return `Sos asistente de ${NOMBRE}, director audiovisual. Ya ordenaste su guion y armaste un boceto por escena: un dibujo simple de lo que ve la cámara, para que el cliente entienda la escena. Ahora revisalos. Abajo van los dibujos, en el mismo orden que esta lista. En cada dibujo, el nombre de cada persona está escrito en rojo arriba de su cabeza; la que se ve con trazo grueso y borroso está adelante, cerca de la cámara, desenfocada. Las flechas amarillas indican que la cámara se mueve. Si el dibujo es redondo, con las esquinas rayadas y las líneas curvadas, es un lente ojo de pez (como una cámara de timbre). Los nenes se dibujan más bajos que los grandes, con la cabeza más grande.
 
-Mirá cada dibujo y comparalo con su escena: ¿el lugar es el correcto? ¿están las personas que tienen que estar, haciendo lo que hacen? ¿la cámara está donde dice el plano (de frente, de perfil, sobre el hombro de alguien, desde atrás, desde arriba)? ¿qué tan cerca (amplio, medio, primer plano, detalle)? ¿es un ojo de pez (cámara de timbre, mirilla) o una cámara normal? ¿quién está en foco? ¿tiene sentido con la historia? Si el autor escribió una "Imagen", el dibujo tiene que coincidir con eso.
+Mirá cada dibujo y comparalo con su escena: ¿el lugar es el correcto? ¿están las personas que tienen que estar (cuántas, nenes o grandes), haciendo lo que hacen (paradas, sentadas en una silla o en el piso), con lo que tienen en la mano? ¿hay algo que el autor pidió que NO esté (sillas, edificios…)? ¿la cámara está donde dice el plano (de frente, de perfil, sobre el hombro de alguien, desde atrás, desde arriba)? ¿qué tan cerca (amplio, medio, primer plano, detalle)? ¿es un ojo de pez (cámara de timbre, mirilla) o una cámara normal? ¿quién está en foco? ¿tiene sentido con la historia? Si el autor escribió una "Imagen", el dibujo tiene que coincidir con eso.
 
-Si un dibujo está bien, devolvé "ok": true. Si algo no coincide, devolvé "ok": false, el "motivo" en pocas palabras y el "boceto" corregido entero, con los mismos campos y solo estos valores:
+Si un dibujo está bien, devolvé "ok": true. Si algo no coincide, devolvé "ok": false, el "motivo" en pocas palabras y el "boceto" corregido entero, con los mismos campos y solo estos valores (si la escena no tenía que llevar dibujo, el boceto es {"nada": true}):
 ${BK_VALORES}
 
 Devolvé SOLO un objeto JSON válido: {"escenas":[{"clave":"…","ok":true},{"clave":"…","ok":false,"motivo":"…","boceto":{}}]}
@@ -878,7 +883,7 @@ async function revisarBocetos(g, list, models, sig){
       const r = await m.generateContent(parts, {signal: AbortSignal.any([sig, corte.signal]), timeout: espera});
       clearTimeout(tm);
       const res = parseJSON(r.response.text());
-      (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && x.ok === false && limpiaBoceto(x.boceto)) out.set(String(x.clave), x.boceto); });
+      (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && x.ok === false && x.boceto && (x.boceto.nada === true || limpiaBoceto(x.boceto))) out.set(String(x.clave), x.boceto); });
       return out;
     } catch (err) { clearTimeout(tm); if (sig.aborted) break; }
   }
@@ -997,10 +1002,13 @@ function applyOrg(g, list, res){
     if (!e.ie && ['INT', 'EXT'].includes(x.ie)) e.ie = x.ie;
     if (!e.dn && ['DÍA', 'NOCHE'].includes(x.dn)) e.dn = x.dn;
     const nImg = igualNum(e.imagen), nIA = Math.round(num(x.boceto && x.boceto.igual)), ref = g.escenas[(nImg || nIA) - 1];
+    delete e.bkNada;
     if (ref && ref !== e) { e.bkIgual = ref.id; if (nImg) e.bkIgualTxt = 1; else delete e.bkIgualTxt; delete e.boceto; }
     else {
       delete e.bkIgual; delete e.bkIgualTxt;
-      const bk = limpiaBoceto(x.boceto); if (bk) e.boceto = bk; else delete e.boceto;
+      // Pantalla en negro, un texto o un logo: la escena no lleva dibujo (queda el cuadro en blanco)
+      if (x.boceto && x.boceto.nada === true) { e.bkNada = 1; delete e.boceto; }
+      else { const bk = limpiaBoceto(x.boceto); if (bk) e.boceto = bk; else delete e.boceto; }
     }
     e.org = hash(e.borrador); e.orgImg = imgH(e);
     done.add(e.id);
@@ -1501,7 +1509,7 @@ function ayudaHTML(){
       <li><code>*importante*</code><span>Resaltado.</span></li>
       <li><code>Música: · SFX: · Texto:</code><span>Música, sonidos y textos en pantalla.</span></li>
       <li><code>Plano A: …</code><span>Volver a un plano que ya usaste.</span></li>
-      <li><code>Imagen</code><span>Cómo querés el dibujo de la escena. Se dibuja al instante y lo que escribas ahí manda. Entiende: plano amplio, plano medio, primer plano, detalle · de frente, de perfil, sobre el hombro de…, de espaldas, desde arriba · ojo de pez (cámara de timbre) · la cámara se acerca, se aleja o acompaña. «Igual a la escena 1» repite ese dibujo.</span></li>
+      <li><code>Imagen</code><span>Cómo querés el dibujo de la escena. Se dibuja al instante y lo que escribas ahí manda. Entiende: cuántos son y si son nenes o grandes («dos nenes», «una mamá y su hijo») · parados, sentados, sentados en el piso o en la vereda, caminando · qué tienen en la mano («con una lata») · lo que no querés («sin sillas, sin edificios») · plano amplio, plano medio, primer plano, detalle · de frente, de perfil, sobre el hombro de…, de espaldas, desde arriba · ojo de pez (cámara de timbre) · la cámara se acerca, se aleja o acompaña. «Igual a la escena 1» repite ese dibujo y «Sin imagen» lo deja en blanco.</span></li>
       <li><span class="ayuda__blank">Línea en blanco</span><span>Separa una toma de la otra.</span></li>
     </ul></details>`;
 }
@@ -1652,8 +1660,12 @@ function pasosCli(e){
    personitas, no hace falta saber quién es quién. "Igual a la escena 1" repite ese mismo dibujo. */
 const FONDOS = ['plaza', 'calle', 'playa', 'campo', 'casa', 'oficina', 'cocina', 'bar', 'fiesta', 'local', 'auto', 'estudio', 'escenario'];
 const COSAS = ['banco', 'mesa', 'silla', 'sillon', 'cama', 'escritorio', 'barra', 'mostrador', 'puerta', 'ventana', 'auto', 'bici', 'arbol', 'farol',
-  'planta', 'tele', 'cuadro', 'lampara', 'heladera', 'estante', 'notebook', 'celular', 'copa', 'taza', 'botella', 'plato', 'papel', 'regalo', 'caja', 'bolsa', 'microfono'];
-const POSES = ['parado', 'sentado', 'caminando', 'saludando', 'bailando', 'celular'];
+  'planta', 'tele', 'cuadro', 'lampara', 'heladera', 'estante', 'notebook', 'celular', 'copa', 'taza', 'botella', 'lata', 'plato', 'papel', 'regalo', 'caja', 'bolsa',
+  'microfono', 'pelota', 'perro'];
+// piso: sentado en el piso, en el cordón de la vereda, en una escalera, en el pasto o en la arena
+const POSES = ['parado', 'sentado', 'piso', 'caminando', 'saludando', 'bailando', 'celular'];
+// Lo que se puede pedir que NO esté: cualquier cosa, y lo que el lugar trae solo (los edificios de la calle, los árboles de la plaza…)
+const BK_SIN = [...COSAS, 'edificio', 'fondo', 'gente', 'sol', 'luna', 'luces'];
 // La cámara del dibujo: qué tan cerca, desde dónde y si se mueve
 const BK_PLANO = {amplio: 'amplio', general: 'amplio', 'plano amplio': 'amplio', 'plano general': 'amplio', medio: 'medio', 'plano medio': 'medio',
   primer: 'primer', 'primer plano': 'primer', cerrado: 'primer', 'muy cerrado': 'primer', detalle: 'detalle', inserto: 'detalle'};
@@ -1664,7 +1676,7 @@ const BK_MUEVE = ['izq', 'der', 'acerca', 'aleja'];
 const BK_OJO = /\b(ojos? de pez|fish ?eye|mirilla|video ?portero|portero (electrico|visor)|camaras? de seguridad|cctv)\b|\bcamara (?:como |tipo |de |del |estilo |modo |en el |en la |al |pegada al )?(?:si fuera |si fuese )?(?:un |una |el |la )?timbre\b|\btimbre (?:con|de) camara\b|\b(?:vista|pov|punto de vista|desde) (?:de |del )?(?:un |el )?timbre\b/;
 const BK_OJO_NO = /\b(sin|no es|nada de) (ojo de pez|fish ?eye|lente ojo de pez)\b|\blente normal\b/;
 const BK_ANCLA = ['banco', 'sillon', 'cama', 'mesa', 'escritorio', 'barra', 'mostrador'];
-const BK_MANO = ['celular', 'copa', 'taza', 'botella', 'papel', 'regalo', 'caja', 'bolsa', 'microfono'];
+const BK_MANO = ['celular', 'copa', 'taza', 'botella', 'lata', 'papel', 'regalo', 'caja', 'bolsa', 'microfono', 'pelota'];
 const BK_PARED = ['ventana', 'cuadro', 'tele'];
 const BK_AFUERA = ['plaza', 'calle', 'playa', 'campo'];
 const BK_DIM = {'16:9': [320, 180], '9:16': [180, 320], '1:1': [240, 240], '4:5': [224, 280]};
@@ -1672,8 +1684,8 @@ const BK_DIM = {'16:9': [320, 180], '9:16': [180, 320], '1:1': [240, 240], '4:5'
 const KW_FONDO = [
   [/\b(escenario|recital|concierto|show en vivo)\b/, 'escenario'],
   [/\b(en|dentro del|adentro del|arriba del) auto\b|\bmanejando\b|\bmaneja\b|\bal volante\b/, 'auto'],
-  [/\b(playa|mar|costa|orilla)\b/, 'playa'],
-  [/\b(plaza|parque)s?\b/, 'plaza'],
+  [/\b(playa|mar|costa|orilla|arena)\b/, 'playa'],
+  [/\b(plaza|parque|pasto|cesped)s?\b/, 'plaza'],
   [/\b(campo|quinta|chacra|ruta)s?\b/, 'campo'],
   [/\bcocinas?\b/, 'cocina'],
   [/\b(bar|cerveceria|boliche|pub)\b/, 'bar'],
@@ -1691,9 +1703,11 @@ const KW_COSA = [
   [/\b(arbol|arboles)\b/, 'arbol'], [/\bfarol(es)?\b/, 'farol'], [/\b(planta|maceta)s?\b/, 'planta'], [/\b(tele|televisor|tv)\b/, 'tele'],
   [/\bcuadros?\b/, 'cuadro'], [/\b(lampara|velador)(s|es)?\b/, 'lampara'], [/\bheladeras?\b/, 'heladera'], [/\b(estante|estanteria|gondola|biblioteca)s?\b/, 'estante'],
   [/\b(notebook|computadora|laptop|compu)s?\b/, 'notebook'], [/\b(celular|telefono|cel|whatsapp)(es|s)?\b/, 'celular'],
-  [/\b(copa|vaso|trago|cerveza|fernet|vino|brindis|champagne|champan)s?\b/, 'copa'], [/\b(taza|mate|cafe|cafecito)s?\b/, 'taza'], [/\b(botella|gaseosa)s?\b/, 'botella'],
+  [/\b(lata|latita)s?\b/, 'lata'],   // "una lata de gaseosa" es una lata, no una botella
+  [/(?<!\blatas? de )\b(copa|vaso|trago|cerveza|fernet|vino|brindis|brindan|brindando|champagne|champan)s?\b/, 'copa'], [/\b(taza|mate|cafe|cafecito)s?\b/, 'taza'],
+  [/(?<!\blatas? de )\b(botella|gaseosa)s?\b/, 'botella'], [/\b(pelota|pelotita|balon)s?\b/, 'pelota'], [/\b(perr[oa]|perrit[oa]|cachorr[oa]|mascota)s?\b/, 'perro'],
   [/\b(plato|comida|factura|torta|pizza|bandeja|medialuna|empanada|merienda|desayuno|almuerzo)s?\b/, 'plato'],
-  [/\b(invitacion|carta|papel|hoja|tarjeta|libreta|folleto)(es|s)?\b/, 'papel'], [/\b(regalo|paquete)s?\b/, 'regalo'],
+  [/\b(invitacion|carta|papel|hoja|tarjeta|libreta|folleto|cuaderno|libro|revista|diario|menu)(es|s)?\b/, 'papel'], [/\b(regalo|paquete)s?\b/, 'regalo'],
   [/\b(caja|producto|unboxing|envio|encomienda)s?\b/, 'caja'], [/\bbolsas?\b/, 'bolsa'], [/\bmicrofonos?\b/, 'microfono']
 ];
 
@@ -1701,17 +1715,23 @@ const bkUno = (v, m) => m[kNom(str(v))] || '';
 function limpiaBoceto(x){
   if (!x || typeof x !== 'object') return null;
   const fondo = FONDOS.includes(kNom(x.fondo)) ? kNom(x.fondo) : '';
-  const cosas = [...new Set((Array.isArray(x.cosas) ? x.cosas : []).map(kNom).filter(c => COSAS.includes(c)))].slice(0, 5);
-  const gente = (Array.isArray(x.gente) ? x.gente : []).filter(p => p && typeof p === 'object')
-    .map(p => ({n: cap(str(p.nombre != null ? p.nombre : p.n)).slice(0, 40), pose: POSES.includes(kNom(p.pose)) ? kNom(p.pose) : 'parado'})).slice(0, 6);
-  const extras = Math.max(0, Math.min(6, Math.round(num(x.extras)) || 0));
+  const sin = [...new Set((Array.isArray(x.sin) ? x.sin : []).map(c => (bkSinUno(kNom(c)) || {}).k).filter(Boolean))];
+  const cosas = [...new Set((Array.isArray(x.cosas) ? x.cosas : []).map(kNom).filter(c => COSAS.includes(c) && !sin.includes(c)))].slice(0, 5);
+  const gente = (Array.isArray(x.gente) ? x.gente : []).filter(p => p && typeof p === 'object').map(p => {
+    const q = {n: cap(str(p.nombre != null ? p.nombre : p.n)).slice(0, 40), pose: POSES.includes(kNom(p.pose)) ? kNom(p.pose) : 'parado'};
+    if (/^(nene|nena|nino|nina|chico|chica|chiquito|chiquita|bebe|infantil|menor|hijo|hija|kid|child)$/.test(kNom(p.edad))) q.edad = 'nene';
+    const tt = normTxt(p.tiene || p.it), t = BK_MANO.includes(tt) ? tt : (KW_COSA.find(([re, c]) => BK_MANO.includes(c) && re.test(tt)) || [])[1];
+    if (t) q.tiene = t;   // "lata", "una lata de gaseosa"…
+    return q;
+  }).slice(0, 6);
+  const extras = sin.includes('gente') ? 0 : Math.max(0, Math.min(6, Math.round(num(x.extras)) || 0));
   if (!(fondo || cosas.length || gente.length || extras)) return null;
   const quien = v => {
     const k = kNom(str(v)); if (!k) return '';
     const p = gente.find(q => kNom(q.n) === k) || gente.find(q => q.n && kNom(q.n).split(' ')[0] === k.split(' ')[0]);
     return p ? p.n : '';
   };
-  const b = {fondo, cosas, gente, extras, plano: bkUno(x.plano, BK_PLANO) || 'amplio', desde: bkUno(x.desde, BK_DESDE) || 'frente',
+  const b = {fondo: sin.includes('fondo') ? '' : fondo, cosas, sin, gente, extras, plano: bkUno(x.plano, BK_PLANO) || 'amplio', desde: bkUno(x.desde, BK_DESDE) || 'frente',
     adelante: quien(x.adelante), foco: quien(x.foco), detalle: COSAS.includes(kNom(x.detalle)) ? kNom(x.detalle) : '',
     mueve: BK_MUEVE.includes(kNom(x.mueve)) ? kNom(x.mueve) : '', lente: /^(ojo|ojo de pez|fisheye|fish eye|timbre|mirilla)$/.test(kNom(x.lente)) ? 'ojo' : ''};
   if (b.foco === b.adelante) b.foco = '';
@@ -1770,16 +1790,144 @@ function bkMueveDe(t){
     : /\b(camara|paneo|se mueve|movimiento) (\w+ ){0,3}hacia la izquierda\b/.test(t) ? 'izq'
     : /\b(camara en movimiento|travell?ing|seguimiento|la camara (se mueve|acompana|sigue))\b/.test(t) ? 'der' : '';
 }
-/* Lo que escribiste manda. Si la "Imagen" dice la cámara (qué tan cerca, desde dónde, si se mueve), el lugar
+/* ---- Lo que dice la "Imagen", palabra por palabra ---- */
+// Lo que se pide que NO esté: "sin sillas y sin edificios", "sin sillas ni árboles", "que no se vean autos"
+const BK_SIN_OTRO = [[/^(edificios?|casas|construcciones|ciudad|negocios|vidrieras|edificacion\w*)\b/, 'edificio'], [/^(arboles?|arbustos?|vegetacion)\b/, 'arbol'],
+  [/^(fondo|decorado|escenografia|nada atras)\b/, 'fondo'], [/^(gente|personas|extras|nadie mas|publico|transeuntes|otras personas|mas gente)\b/, 'gente'],
+  [/^sol\b/, 'sol'], [/^(luna|estrellas)\b/, 'luna'], [/^(luces|lucecitas|guirnaldas|banderines|adornos)\b/, 'luces']];
+// Una palabra (con su artículo) → qué es, y cuántas letras ocupa
+function bkSinUno(p){
+  p = String(p || '');
+  const a = p.match(/^\s*(?:(?:sin|ni|nada de|las?|los?|el|unas?|unos|ningun[ao]?|mas|tampoco)\s+)*/)[0].length, k = p.slice(a);
+  for (const [re, v] of BK_SIN_OTRO) { const m = k.match(re); if (m) return {k: v, len: a + m[0].length}; }
+  for (const [re, v] of KW_COSA) { const m = k.match(re); if (m && m.index === 0) return {k: v, len: a + m[0].length}; }
+  const w = k.match(/^[a-z]+/);
+  return w && BK_SIN.includes(w[0]) ? {k: w[0], len: a + w[0].length} : null;
+}
+const BK_NO = /\b(?:sin|nada de|que no (?:haya|hay|se vea|se vean|aparezca|aparezcan|tenga)|no (?:hay|haya|quiero|pongas|pongan|dibujes|dibujen|muestres|aparece|aparecen|se ven?|van?|lleva))\s+([^.;:()!?¿¡]+)/g;
+// t: el texto en minúscula y sin tildes, con la puntuación. Devuelve lo que no va y el texto sin esas palabras
+function bkSinDe(t){
+  const sin = new Set(), r = t.split(''), re = new RegExp(BK_NO.source, 'g');
+  let m;
+  while ((m = re.exec(t))) {
+    const ini = m.index + m[0].length - m[1].length, seg = m[1], partes = [], sep = /\s*,\s*|\s+(?:y|e|ni|o|tampoco)\s+/g;
+    re.lastIndex = ini;   // el próximo "sin" de la misma frase también se busca
+    let a = 0, s, alguna = false;
+    while ((s = sep.exec(seg))) { partes.push([a, s.index]); a = s.index + s[0].length; }
+    partes.push([a, seg.length]);
+    for (const [x, y] of partes) {
+      const u = bkSinUno(seg.slice(x, y)); if (!u) break;
+      sin.add(u.k); alguna = true;
+      for (let i = ini + x; i < ini + x + u.len; i++) r[i] = ' ';
+      if (seg.slice(x + u.len, y).trim()) break;   // sigue otra cosa ("sin sillas en la vereda"): ahí termina lo que no va
+    }
+    if (alguna) for (let i = m.index; i < ini; i++) r[i] = ' ';
+  }
+  return {sin: [...sin], resto: r.join('')};
+}
+// "Sin imagen", "pantalla en negro", "solo el logo": la escena no lleva dibujo (queda el cuadro en blanco)
+const BK_NADA_IMG = /\b(sin (imagen|imagenes|dibujo|boceto|foto)|no (lleva|va|tiene|hace falta|necesita|hay) (imagen|dibujo|boceto)|(imagen|dibujo|cuadro|pantalla) (vaci[oa]|en blanco)|en blanco(?! y negro)|pantalla (en |toda |completamente )?negr[ao]|negro (total|entero|con (un |el |la )?(texto|letras|titulo|logo|frase|leyenda))|placa( negra| de texto| final| con (el )?(texto|logo))?|solo (texto|letras|el logo|un logo|el titulo|una frase|grafica)|fundido a negro)\b|^(nada|ninguna|ninguno|vacio|vacia|negro|ninguna imagen|no|en negro|blur|desenfocado|logo|solo logo)$/;
+const BK_NADA_ESC = /\b(pantalla (en |toda )?negr[ao]|negro con (texto|letras|titulo|logo|frase)|placa (negra|de texto|final|de cierre|con (el )?(texto|logo))|cierre con (el )?logo|solo (texto|el logo)|fondo negro con (texto|letras|titulo|logo))\b/;
+const BK_NADA_VID = /^(?:(?:aparece|aparecen|se lee|se leen|sobreimpres\w*|en pantalla)\b.*\b(?:texto|titulo|logo|frase|leyenda|placa|zocalo|cartel|grafica|letras)\b|(?:texto|titulo|logo|placa|zocalo|cartel|grafica|letras|fundido a negro|pantalla negra)\b)/;
+function bkNadaPropia(g, e){
+  const img = normTxt(e.imagen);
+  if (img) return BK_NADA_IMG.test(img);   // lo que escribiste en la Imagen manda
+  if (e.bkNada) return true;
+  if (e.tomas.length && e.tomas.every(t => { const p = byId(g.planos, t.plano); return p && NO_SE_GRABA.includes(p.enc); })) return true;   // gráfica o archivo
+  if (BK_NADA_ESC.test(normTxt([e.titulo, camEscena(e)].join('\n')))) return true;
+  // Solo un texto o un logo en pantalla, sin nadie y sin ningún lugar
+  const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e), vid = tv.map(x => x.video).join('\n');
+  const l1 = normTxt(vid.split('\n').find(l => l.trim()) || ''), todo = normTxt(vid);
+  return !!l1 && BK_NADA_VID.test(l1) && !genteDe(e, tv).length && !pick(KW_FONDO, todo) && !bkGrupo(todo).length;
+}
+function bkNada(g, e){
+  if (BK_NADA_IMG.test(normTxt(e.imagen))) return true;
+  const r = bkRef(g, e);
+  return bkNadaPropia(g, r);
+}
+// Nenes y grandes: "dos nenes", "una mamá y su hijo", "un chico de 8 años", "una familia"
+const BK_W_NENE = 'nen[ea]s?|nin[oa]s?|chiquit[oa]s?|chiquilin(?:es)?|bebes?|hij[oa]s?|niet[oa]s?|criaturas?|pibit[oa]s?|nenit[oa]s?|infantes?|chic[oa]s? de (?:[1-9]|1[0-2]) anos';
+const BK_W_GRANDE = 'personas?|hombres?|mujer(?:es)?|senor(?:a|as|es)?|chic[oa]s?|jovenes|joven|chabon(?:es)?|pib[ea]s?|amig[oa]s?|novi[oa]s?|mamas?|papas?|madres?|padres?|abuel[oa]s?|vecin[oa]s?|client[ea]s?|cadetes?|moz[oa]s?|actor(?:es)?|actriz|actrices|adult[oa]s?|emplead[oa]s?|vendedor(?:a|es|as)?|cociner[oa]s?|chefs?|doctor(?:a|es|as)?|profes?|profesor(?:a|es|as)?|tipos?|minas?|adolescentes?|companer[oa]s?|invitad[oa]s?|duen[oa]s?|recepcionistas?|modelos?|deportistas?|jugador(?:a|es|as)?|trabajador(?:a|es|as)?|herman[oa]s?|primos?|primas?|tios?|tias?|esposos?|esposas?|marido|turistas?|alumn[oa]s?|estudiantes?|socios?|socias?';
+const BK_DET = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, su: 1, sus: 2, unos: 2, unas: 2, varios: 3, varias: 3, ambos: 2, ambas: 2,
+  el: 1, la: 1, los: 2, las: 2, al: 1, del: 1, otro: 1, otra: 1, otros: 2, otras: 2, mi: 1, mis: 2};
+const BK_NUMW = {dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6};
+const BK_GRUPO_RE = new RegExp(`\\b(un|una|uno|dos|tres|cuatro|cinco|seis|[1-6]|su|sus|unos|unas|varios|varias|ambos|ambas|el|la|los|las|al|del|otro|otra|otros|otras|mi|mis)\\s+`
+  + `(?:(dos|tres|cuatro|cinco|seis|[2-6])\\s+)?(?:(?!(?:y|e|o|con|de|en|que|a)\\b)[a-z]+\\s+)?(?:(${BK_W_NENE})|(${BK_W_GRANDE}))\\b`, 'g');
+// t: texto normalizado (normTxt). Devuelve [{edad}] con una entrada por persona (hasta 5), o [] si no dice cuántos son
+function bkGrupo(t){
+  t = String(t || '').replace(/\b(?:una|la|su) familia\b/g, 'dos adultos y dos nenes').replace(/\b(?:una|la) pareja( de)?\b/g, 'dos personas')
+    .replace(/\b(?:un|el) grupo de\b/g, 'tres').replace(/\b(los|las) (dos|tres|cuatro|cinco)\b/g, '$2');
+  const out = [], vistos = new Set();
+  let m; BK_GRUPO_RE.lastIndex = 0;
+  while ((m = BK_GRUPO_RE.exec(t))) {
+    const nene = !!m[3], palabra = (m[3] || m[4]).replace(/(es|s)$/, '');
+    const def = ['el', 'la', 'los', 'las', 'al', 'del'].includes(m[1]);
+    // "la mamá" ya contada como "una mamá"; "el nene" ya contado como "su hijo"; "los chicos" = los que ya nombró
+    if (def && (vistos.has(palabra) || nene && out.some(x => x.edad) || /^(chic|pib|joven)/.test(palabra) && out.length)) continue;
+    vistos.add(palabra);
+    const k = m[2] ? (BK_NUMW[m[2]] || +m[2]) : BK_DET[m[1]] || +m[1] || 1;
+    for (let i = 0; i < k && out.length < 5; i++) out.push(nene ? {edad: 'nene'} : {});
+  }
+  if (!out.length) {   // sin artículo: "Nenes jugando", "Amigos brindando"
+    const mn = t.match(new RegExp(`\\b(nenes|nenas|ninos|ninas|chiquitos|chiquitas|hijos|nietos|criaturas)\\b`)), mg = t.match(/\b(personas|amigos|amigas|chicos|chicas|hombres|mujeres|pibes|jovenes|adultos)\b/);
+    if (mn) out.push({edad: 'nene'}, {edad: 'nene'});
+    else if (mg) out.push({}, {});
+  }
+  return out;
+}
+// Si alguien con nombre es un nene: "Tomi, el nene", "su hijo Tomi", "Tomi (8 años)"
+const BK_NENE1 = 'nene|nena|nino|nina|chiquito|chiquita|bebe|hijo|hija|nieto|nieta|nenito|nenita|pibito|pibita|hijito|hijita';
+function bkEsNene(n, t){
+  const q = reEsc(normTxt(n)); if (!q) return false;
+  return new RegExp(`\\b${q} (?:es |era |tiene |como |que es )?(?:un |una |el |la |su |mi )?(?:${BK_NENE1}|de (?:[1-9]|1[0-2]) anos|(?:[1-9]|1[0-2]) anos)\\b|\\b(?:${BK_NENE1}) ${q}\\b`).test(t);
+}
+// Cómo está la gente: parada, sentada (en una silla) o sentada en el piso, caminando…
+const BK_PISO = /\b(?:sentad[oa]s?|se sientan?|sentandose|tirad[oa]s?|echad[oa]s?)\b(?: [a-z]+){0,4}? (?:en|sobre) (?:el |la |los |las |un |una )?(?:[a-z]+ )?(?:piso|suelo|vereda|cordon|pasto|cesped|arena|escalon\w*|escaleras?|alfombra|tierra|playa|muelle|calle)\b|\ben (?:el|la) (?:piso|suelo|cordon|vereda|pasto|arena) sentad/;
+function bkPoseDe(t){
+  return BK_PISO.test(t) ? 'piso' : /\b(sentad[oa]s?|se sientan?|sentandose)\b/.test(t) ? 'sentado'
+    : /\bbaila\w*/.test(t) ? 'bailando' : /\b(camina\w*|pasea\w*|corre|corren|corriendo)\b/.test(t) ? 'caminando'
+    : /\bsaluda\w*/.test(t) ? 'saludando' : /\b(mirando|mira|miran|usando|usa|usan|chequea\w*) (el |su |sus |los )?celular/.test(t) ? 'celular'
+    : /\bparad[oa]s?\b/.test(t) ? 'parado' : '';
+}
+// Lo que dice el texto de una persona: desde su nombre hasta el punto o hasta el nombre de otra
+function bkDeQuien(t, n, nombres){
+  const k = kNom(n), i = t.search(new RegExp(`\\b${reEsc(k)}\\b`)); if (i < 0) return '';
+  let f = t.slice(i + k.length).search(/[.;\n]/); f = f < 0 ? t.length : i + k.length + f;
+  nombres.forEach(o => { if (o === n) return; const j = t.slice(i + k.length, f).search(new RegExp(`\\b${reEsc(kNom(o))}\\b`)); if (j >= 0) f = Math.min(f, i + k.length + j); });
+  return normTxt(t.slice(i, f));
+}
+// De quién es una cosa cuando no hay nombres: lo último que dice antes de la cosa ("el nene con una pelota") → 'nene' o 'grande'
+function bkEdadDe(t, c){
+  const re = (KW_COSA.find(x => x[1] === c) || [])[0]; if (!re) return '';
+  const m = new RegExp(re.source).exec(t); if (!m) return '';
+  const antes = t.slice(0, m.index).split(/[,.;\n]| y | e /).pop();
+  const ws = [...antes.matchAll(new RegExp(`\\b(?:(${BK_W_NENE})|(${BK_W_GRANDE}))\\b`, 'g'))].pop();
+  return !ws ? '' : ws[1] ? 'nene' : 'grande';
+}
+// Qué tiene cada uno en la mano. "Dos nenes con una lata en la mano": cada uno tiene una
+const BK_TIENE = /\b(?:con|tiene|tienen|toma|toman|tomando|sostiene|sostienen|sosteniendo|agarra|agarran|agarrando|lleva|llevan|llevando|muestra|muestran|mostrando|levanta|levantan|levantando|abre|abren|abriendo|come|comen|comiendo|usa|usan)\s+(?:un |una |su |sus |el |la |los |las |unas |unos |dos |tres )?(?:[a-z]+ )?([a-z]+)/g;
+function bkItemDe(t){
+  const out = []; let m; BK_TIENE.lastIndex = 0;
+  while ((m = BK_TIENE.exec(t))) {
+    for (const w of [m[0].split(' ').slice(-2)[0], m[1]]) {
+      // "con dos latas" o "toman gaseosa" (lo hacen todos): una para cada uno
+      const c = pick(KW_COSA, w); if (c && BK_MANO.includes(c)) { out.push({c, plural: /s$/.test(w) || /^[a-z]+(an|en)\b/.test(m[0])}); break; }
+    }
+  }
+  if (/\b(brinda|brindan|brindando|brindis)\b/.test(t) && !out.some(x => x.c === 'copa')) out.push({c: 'copa', plural: true});
+  return out;
+}
+/* Lo que escribiste manda. Si la "Imagen" dice la cámara (qué tan cerca, desde dónde, si se mueve), el lugar,
+   cuántos son (nenes o grandes), cómo están, qué tienen en la mano, lo que NO tiene que estar ("sin sillas")
    o quién queda adelante, el dibujo lo respeta siempre, aunque el organizador haya entendido otra cosa; y se
    ve al instante, sin organizar de nuevo. El ojo de pez vale también si lo dice el nombre de la escena o su plano. */
 function bkPide(g, e, b){
-  const img = normTxt(e.imagen), o = {};
+  const o = {}, raw = kNom(e.imagen), {sin, resto} = bkSinDe(raw), img = normTxt(resto);
   const det = e.tomas.map(t => { const p = byId(g.planos, t.plano); return p ? p.det : ''; }).join('\n');
   const todo = normTxt([e.imagen, e.titulo, camEscena(e), det].join('\n'));
-  if (BK_OJO.test(todo) && !BK_OJO_NO.test(img)) o.lente = 'ojo';
-  else if (BK_OJO_NO.test(img)) o.lente = '';
-  if (!img) return o;
+  if (BK_OJO.test(todo) && !BK_OJO_NO.test(normTxt(e.imagen))) o.lente = 'ojo';
+  else if (BK_OJO_NO.test(normTxt(e.imagen))) o.lente = '';
+  if (!img && !sin.length) return o;
   const plano = /\b(detalle|inserto|macro)\b/.test(img) ? 'detalle'
     : /\b(primer plano|primerisimo|close ?up|muy cerca|bien cerca|pegad[oa] a la camara)\b/.test(img) ? 'primer'
     : /\b(plano medio|de la cintura)\b/.test(img) ? 'medio'
@@ -1793,36 +1941,102 @@ function bkPide(g, e, b){
   const mueve = bkMueveDe(img);
   if (mueve) o.mueve = mueve; else if (/\b(camara (fija|quieta)|en tripode|sin movimiento)\b/.test(img)) o.mueve = '';
   const fondo = pick(KW_FONDO, img); if (fondo) o.fondo = fondo;
-  const q = bkQuien(img, (b ? b.gente : []).map(x => x.n).filter(Boolean));
+  const noVa = [...new Set([...(b.sin || []), ...sin])];
+  if (sin.length) o.sin = noVa;
+  // La gente: cuántos son y si son nenes o grandes
+  let gente = b.gente.map(p => Object.assign({}, p));
+  const grupo = bkGrupo(img);
+  // Lo que pide la Imagen manda: si nombra a algunos personajes, van esos; si describe gente sin nombrar a nadie
+  // ("dos nenes sentados"), van esos y no los personajes del texto
+  const dice = n => new RegExp(`\\b${normTxt(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(img);
+  const nombrados = gente.filter(p => p.n && dice(p.n));
+  if (nombrados.length) gente = gente.filter(p => !p.n || dice(p.n));
+  else if (grupo.length) gente = gente.filter(p => !p.n);
+  const nombres = gente.map(p => p.n).filter(Boolean);
+  if (grupo.length && !nombres.length) gente = grupo.map((x, i) => Object.assign({n: '', pose: (gente[i] || b.gente[i] || b.gente[0] || {}).pose || 'parado'}, x));
+  else if (nombres.length) {
+    gente.forEach(p => { if (p.n && bkEsNene(p.n, img)) p.edad = 'nene'; });
+    const nenes = grupo.filter(x => x.edad).length;   // "Anita con su hijo": el hijo, sin nombre
+    if (nenes && !gente.some(p => p.edad)) for (let i = 0; i < nenes && gente.length < 5; i++) gente.push({n: '', pose: 'parado', edad: 'nene'});
+  }
+  // "Sobre el hombro del papá" (sin nombres): el papá queda adelante, de espaldas y desenfocado; el otro, en foco
+  const mh = !nombres.length && gente.length > 1 && img.match(/\b(?:hombros?|perfil|espaldas?|nuca) (?:del|de la|de los|de las|de un|de una|de) ([a-z]+)/);
+  if (mh) {
+    const nene = new RegExp(`^(?:${BK_W_NENE})$`).test(mh[1]), grande = new RegExp(`^(?:${BK_W_GRANDE})$`).test(mh[1]);
+    const i = nene || grande ? gente.findIndex(p => !!p.edad === nene) : -1;
+    if (i >= 0 && i !== 1) { const [x] = gente.splice(i, 1); gente.splice(1, 0, x); }
+  }
+  // Cómo están: lo que dice de cada uno, o de todos
+  const pg = bkPoseDe(img);
+  gente.forEach((p, i) => {
+    const pp = p.n ? bkPoseDe(bkDeQuien(resto, p.n, nombres)) : '';
+    if (pp) p.pose = pp;
+    else if (pg && (pg !== 'saludando' || i === 0)) p.pose = pg;   // saluda uno solo
+  });
+  // Qué tienen en la mano: lo que dice de cada uno, y lo que dice de todos
+  const libres = bkItemDe(img), todos = /\b(cada uno|cada una|los dos|las dos|ambos|ambas|todos|todas|en (la|las|sus) manos?)\b/.test(img);
+  nombres.forEach(n => {
+    const it = bkItemDe(bkDeQuien(resto, n, nombres))[0], p = gente.find(x => x.n === n);
+    if (!it || !p) return;
+    p.tiene = it.c;
+    const k = libres.findIndex(x => x.c === it.c); if (k >= 0) libres.splice(k, 1);
+  });
+  libres.forEach(({c, plural}) => {
+    let sueltos = gente.filter(p => !p.tiene && p.pose !== 'celular' && !['bailando', 'saludando'].includes(p.pose));
+    // "La mamá y su hijo, el nene con una pelota": la pelota es del nene
+    const de = bkEdadDe(img, c), suyos = de ? sueltos.filter(p => !!p.edad === (de === 'nene')) : [];
+    if (suyos.length) sueltos = suyos;
+    if (todos || plural) sueltos.forEach(p => { p.tiene = c; });
+    else if (sueltos[0] && !gente.some(p => p.tiene === c)) sueltos[0].tiene = c;
+  });
+  o.gente = gente;
+  // Las cosas que nombrás van primero; lo que pediste que no esté, no va
+  const cosasImg = KW_COSA.filter(([re]) => re.test(img)).map(([, c]) => c);
+  const enPiso = gente.some(p => p.pose === 'piso') && !cosasImg.includes('silla');   // sentados en el piso: la silla que había puesto el organizador sobra
+  // Si la Imagen cambió a la gente, lo que tenían en la mano los personajes del texto ya no va
+  const deOtros = c => !nombrados.length && grupo.length && BK_MANO.includes(c) && !cosasImg.includes(c);
+  o.cosas = [...new Set([...cosasImg, ...b.cosas])].filter(c => !noVa.includes(c) && !(enPiso && c === 'silla') && !deOtros(c)).slice(0, 5);
+  if (/\b(mucha gente|gente (de fondo|atras|pasando|alrededor)|lleno de gente|publico|multitud)\b/.test(img)) o.extras = 3;
+  ['adelante', 'foco'].forEach(k => { if (b[k] && !gente.some(p => p.n === b[k])) o[k] = ''; });   // ya no está en el dibujo
+  const q = bkQuien(img, gente.map(x => x.n).filter(Boolean));
   if (q.adelante) o.adelante = q.adelante;
   if (q.foco) o.foco = q.foco;
   return o;
 }
+// Los nenes del guion, aunque el organizador no lo haya dicho: "Tomi, el nene", "su hijo Tomi", "Tomi (8 años)",
+// o "dos nenes" en lo que pasa. Vale para los guiones de antes, sin organizar de nuevo.
+function bkEdades(g, e, b){
+  const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e);
+  const ctx = normTxt([e.imagen, e.borrador, e.titulo, ...tv.map(x => x.video), ...((g.necesitamos || {}).personas || []).map(it => it.t)].join('\n'));
+  b.gente.forEach(p => { if (p.n && !p.edad && bkEsNene(p.n, ctx)) p.edad = 'nene'; });
+  const anon = b.gente.filter(p => !p.n);
+  if (anon.length && !anon.some(p => p.edad)) {
+    const gr = bkGrupo(normTxt([e.imagen, ...tv.map(x => x.video)].join('\n')));
+    if (gr.length === anon.length) anon.forEach((p, i) => { if (gr[i].edad) p.edad = 'nene'; });
+    else if (gr.length && gr.every(x => x.edad)) anon.forEach(p => { p.edad = 'nene'; });
+  }
+  return b;
+}
 // Con ojo de pez (cámara de timbre), alguien solo queda pegado a la cámara: de la cintura para arriba
 const bkOjoCerca = (b, img) => b.lente === 'ojo' && b.plano === 'amplio' && b.gente.length === 1
   && !/\b(plano (amplio|general|abierto|entero)|cuerpo entero|de lejos)\b/.test(img) ? Object.assign(b, {plano: 'medio'}) : b;
-const BK_NUM = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, pareja: 2};
 function bocetoAuto(g, e){
   const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e);
-  const vid = tv.map(x => x.video).join('\n'), img = normTxt(e.imagen), v = normTxt(vid) + ' ' + img;
+  const vid = tv.map(x => x.video).join('\n'), img = normTxt(bkSinDe(kNom(e.imagen)).resto), v = normTxt(vid) + ' ' + img;
   const t = normTxt([e.lugar, e.titulo, vid].join('\n'));
   let fondo = pick(KW_FONDO, img) || pick(KW_FONDO, t) || (e.ie === 'EXT' ? 'calle' : e.ie === 'INT' ? 'casa' : '');
   if (!pick(KW_FONDO, img) && e.ie === 'EXT' && !BK_AFUERA.includes(fondo) && !['escenario', 'auto'].includes(fondo)) fondo = 'calle';   // afuera de una casa: la vereda
   // Si tu Imagen dice dónde pasa, las cosas salen de la Imagen y de lo que pasa (no del lugar escrito arriba)
   const cosas = [...new Set(KW_COSA.filter(([re]) => re.test(img + ' ' + (pick(KW_FONDO, img) ? normTxt(vid) : t))).map(([, c]) => c))].filter(c => !(fondo === 'auto' && c === 'auto')).slice(0, 5);
-  let nombres = genteDe(e, tv);
-  // Sin nombres: "dos chicos sentados…" en la Imagen
-  if (!nombres.length) {
-    const m = img.match(/\b(un|una|dos|tres|cuatro|cinco|[1-5])\s+(?:\w+\s+)?(chic|person|amig|mujer|hombre|nen|pib|actor|actri|senor|novi|herman|client|vecin|cadete|pareja)/)
-      || img.match(/\b(una) (pareja)\b/);
-    const k = m ? (m[2] === 'pareja' ? 2 : BK_NUM[m[1]] || +m[1] || 0) : 0;
-    nombres = Array.from({length: k}, () => '');
-  }
-  const pose = /sentad|se sienta/.test(v) ? 'sentado' : /\bbaila/.test(v) ? 'bailando' : /camina|pasea/.test(v) ? 'caminando' : 'parado';
-  const gente = nombres.slice(0, 5).map((n, i) => ({n, pose: i === 0 && pose === 'parado' && /saluda/.test(v) ? 'saludando' : pose}));
-  const extras = /\b(gente|invitad\w*|publico|multitud|clientes|amigos|grupo|equipo|integrantes|empleados|familia)\b/.test(v) ? 3 : Math.min(4, Math.max(0, nombres.length - 5));
+  const nombres = genteDe(e, tv);
+  // Sin nombres: "dos nenes sentados…", "una mamá y su hijo" (en la Imagen, o en lo que pasa)
+  const grupo = nombres.length ? [] : bkGrupo(img).length ? bkGrupo(img) : bkGrupo(normTxt(vid));
+  const pose = bkPoseDe(v) || 'parado';
+  const gente = (nombres.length ? nombres.map(n => ({n})) : grupo.map(x => Object.assign({n: ''}, x))).slice(0, 5)
+    .map((p, i) => Object.assign(p, {pose: pose === 'saludando' && i > 0 ? 'parado' : pose}));
+  const extras = /\b(gente|invitad\w*|publico|multitud|clientes|equipo|integrantes|empleados)\b/.test(v) || !gente.length && /\b(amigos|grupo|familia)\b/.test(v) ? 3 : Math.min(4, Math.max(0, nombres.length - 5));
   if (!(fondo || cosas.length || gente.length || extras)) return null;
-  return Object.assign({fondo, cosas, gente, extras}, camAuto(g, e, nombres.filter(Boolean)));
+  return Object.assign({fondo, cosas, gente, extras}, camAuto(g, e, nombres));
 }
 // Lo que falta se completa: si la cámara está al lado de alguien, ese queda adelante y desenfocado, y el otro en foco
 function bkListo(b){
@@ -1844,18 +2058,24 @@ const bkRR = (x, y, w, h, r) => `M${r1(x + r)} ${r1(y)}H${r1(x + w - r)}Q${r1(x 
 const bkLn = d => d ? `<path d="${d}"/>` : '';
 const bkKn = d => d ? `<path class="k" d="${d}"/>` : '';   // tapa lo que queda atrás
 
-// Una persona con los pies en (x, y) y alto P. mano: '' | 'tener' | 'cara' | 'arriba'. sx = -1 la da vuelta.
-function bkPersona(x, y, P, pose, mano, sx = 1){
+/* Una persona con los pies en (x, y) y alto P. mano: '' | 'tener' | 'cara' | 'arriba'. sx = -1 la da vuelta.
+   nene: la cabeza más grande para su cuerpo (el alto más chico lo da P). piso: sentado en el piso, con las rodillas arriba. */
+function bkPersona(x, y, P, pose, mano, sx = 1, nene = false){
   const p = (a, b) => [x + a * P * sx, y + b * P];
   const L = (...ps) => bkL(...ps.map(q => p(q[0], q[1])));
+  const rr = nene ? .145 : .105;
   let d, head, R;
-  if (pose === 'sentado') {
-    head = p(0, -.715);
-    const hp = [0, -.27], sh = [0, -.555];
-    d = L([0, -.61], hp) + L(hp, [-.1, -.25], [-.1, 0]) + L(hp, [.1, -.25], [.1, 0]) + L(sh, [-.1, -.42], [-.075, -.31]);
-    R = {tener: [[.11, -.42], [.075, -.49]], cara: [[.12, -.45], [.065, -.64]], arriba: [[.14, -.63], [.17, -.8]]}[mano] || [[.1, -.42], [.075, -.31]];
+  if (pose === 'sentado' || pose === 'piso') {
+    const o = pose === 'piso' ? .22 : 0, q = ([a, b]) => [a, b + o];   // en el piso, todo el cuerpo más abajo
+    const hp = q([0, -.27]), sh = q([0, -.555]);
+    head = p(0, -.61 + o - rr);
+    d = L(q([0, -.61]), hp) + (o ? L(hp, [-.15, -.2], [-.11, 0]) + L(hp, [.15, -.2], [.11, 0]) + L(sh, [-.1, -.25], [-.15, -.22])
+      : L(hp, [-.1, -.25], [-.1, 0]) + L(hp, [.1, -.25], [.1, 0]) + L(sh, [-.1, -.42], [-.075, -.31]));
+    const M = {tener: [[.11, -.42], [.075, -.49]], cara: [[.12, -.45], [.065, -.64]], arriba: [[.14, -.63], [.17, -.8]]}[mano];
+    R = M ? M.map(q) : o ? [[.1, -.25], [.15, -.22]] : [[.1, -.42], [.075, -.31]];   // en el piso, las manos sobre las rodillas
+    d += L(sh, ...R);
   } else {
-    head = p(0, -.885);
+    head = p(0, -.78 - rr);
     const hp = [0, -.42], sh = [0, -.715];
     d = L([0, -.78], hp);
     if (pose === 'caminando') d += L(hp, [.08, -.22], [.15, 0]) + L(hp, [-.03, -.21], [-.12, 0]);
@@ -1869,13 +2089,16 @@ function bkPersona(x, y, P, pose, mano, sx = 1){
     }
     d += L(sh, ...R);
   }
-  return {d: pose === 'sentado' ? d + L([0, -.555], ...R) : d, head, r: P * .105, hand: p(...R[1])};
+  return {d, head, r: P * rr, hand: p(...R[1])};
 }
 // Lo que alguien tiene en la mano
 function bkItem(k, x, y, P){
   const u = P / 100;
   switch (k) {
     case 'celular': return bkR(x - 2.6 * u, y - 7 * u, 5.2 * u, 9 * u);
+    case 'lata': return bkRR(x - 2.8 * u, y - 8 * u, 5.6 * u, 10 * u, 1.2 * u) + bkL([x - 2.8 * u, y - 6.4 * u], [x + 2.8 * u, y - 6.4 * u]) + bkL([x - 2.8 * u, y + .4 * u], [x + 2.8 * u, y + .4 * u]);
+    case 'pelota': return bkC(x, y - 4 * u, 6 * u) + `M${r1(x - 6 * u)} ${r1(y - 4 * u)}Q${r1(x)} ${r1(y - 8 * u)} ${r1(x + 6 * u)} ${r1(y - 4 * u)}`
+      + `M${r1(x - 1 * u)} ${r1(y - 10 * u)}Q${r1(x + 3.5 * u)} ${r1(y - 4 * u)} ${r1(x - 1 * u)} ${r1(y + 2 * u)}`;
     case 'copa': return `M${r1(x - 3.6 * u)} ${r1(y - 12 * u)}q0 ${r1(7 * u)} ${r1(3.6 * u)} ${r1(7 * u)}q${r1(3.6 * u)} 0 ${r1(3.6 * u)} ${r1(-7 * u)}z`
       + bkL([x, y - 5 * u], [x, y + 2 * u]) + bkL([x - 2.5 * u, y + 2 * u], [x + 2.5 * u, y + 2 * u]);
     case 'papel': return bkR(x - 5 * u, y - 12 * u, 10 * u, 13 * u) + bkL([x - 3 * u, y - 8 * u], [x + 3 * u, y - 8 * u]) + bkL([x - 3 * u, y - 5 * u], [x + 2 * u, y - 5 * u]);
@@ -1907,7 +2130,7 @@ function bkFarol(x, y, P){
 const bkSilla = (x, y, P) => { const u = P / 100, s = y - 27 * u;
   return bkLn(bkR(x - 13 * u, s - 34 * u, 26 * u, 14 * u) + bkL([x - 12 * u, s - 20 * u], [x - 12 * u, s]) + bkL([x + 12 * u, s - 20 * u], [x + 12 * u, s])
     + bkL([x - 15 * u, s], [x + 15 * u, s]) + bkL([x - 13 * u, s], [x - 13 * u, y]) + bkL([x + 13 * u, s], [x + 13 * u, y])); };
-const BK_MEDIO = {puerta: 27, auto: 75, bici: 36, arbol: 64, farol: 10, planta: 20, lampara: 15, heladera: 22, estante: 32, silla: 15, ventana: 38, cuadro: 18, tele: 30};
+const BK_MEDIO = {puerta: 27, auto: 75, bici: 36, arbol: 64, farol: 10, planta: 20, lampara: 15, heladera: 22, estante: 32, silla: 15, ventana: 38, cuadro: 18, tele: 30, pelota: 8, perro: 25};
 // Cosas que están en el lugar (paradas en el piso o colgadas en la pared)
 function bkCosa(k, x, y, P){
   const u = P / 100;
@@ -1915,6 +2138,16 @@ function bkCosa(k, x, y, P){
     case 'arbol': return bkArbol(x, y, P * 1.6);
     case 'farol': return bkFarol(x, y, P);
     case 'silla': return bkSilla(x, y, P);
+    case 'pelota': return bkKn(bkC(x, y - 8 * u, 8 * u)) + bkLn(`M${r1(x - 8 * u)} ${r1(y - 8 * u)}Q${r1(x)} ${r1(y - 13 * u)} ${r1(x + 8 * u)} ${r1(y - 8 * u)}`
+      + `M${r1(x - 1.5 * u)} ${r1(y - 16 * u)}Q${r1(x + 4.5 * u)} ${r1(y - 8 * u)} ${r1(x - 1.5 * u)} ${r1(y)}`);
+    case 'perro': { const u = P / 140, b = y - 20 * u;   // de costado, mirando a la derecha (un perro mediano): b es la panza
+      return bkLn(bkL([x - 17 * u, b - 2 * u], [x - 19 * u, y]) + bkL([x - 10 * u, b - 2 * u], [x - 8 * u, y]) + bkL([x + 9 * u, b - 2 * u], [x + 7 * u, y]) + bkL([x + 16 * u, b - 2 * u], [x + 18 * u, y])
+          + `M${r1(x - 20 * u)} ${r1(b - 12 * u)}Q${r1(x - 30 * u)} ${r1(b - 16 * u)} ${r1(x - 28 * u)} ${r1(b - 28 * u)}`)
+        + bkKn(bkRR(x - 23 * u, b - 16 * u, 44 * u, 16 * u, 8 * u))
+        + bkKn(`M${r1(x + 12 * u)} ${r1(b - 10 * u)}L${r1(x + 16 * u)} ${r1(b - 26 * u)}L${r1(x + 26 * u)} ${r1(b - 24 * u)}L${r1(x + 22 * u)} ${r1(b - 8 * u)}Z`)
+        + bkKn(bkC(x + 22 * u, b - 30 * u, 8.5 * u)) + bkKn(bkRR(x + 25 * u, b - 32 * u, 11 * u, 7.5 * u, 3.5 * u))
+        + bkKn(`M${r1(x + 16 * u)} ${r1(b - 36 * u)}Q${r1(x + 11 * u)} ${r1(b - 28 * u)} ${r1(x + 15 * u)} ${r1(b - 22 * u)}Q${r1(x + 19 * u)} ${r1(b - 28 * u)} ${r1(x + 19 * u)} ${r1(b - 35 * u)}Z`)
+        + `<circle class="o" cx="${r1(x + 35 * u)}" cy="${r1(b - 30.5 * u)}" r="${r1(1.6 * u)}"/><circle class="o" cx="${r1(x + 24 * u)}" cy="${r1(b - 33 * u)}" r="${r1(1.1 * u)}"/>`; }
     case 'puerta': return bkKn(bkR(x - 27 * u, y - 128 * u, 54 * u, 128 * u)) + bkLn(bkR(x - 22 * u, y - 123 * u, 44 * u, 123 * u) + bkC(x + 14 * u, y - 62 * u, 2.2 * u));
     case 'auto': { const a = x - 75 * u, b = x + 75 * u, w1 = a + 30 * u, w2 = b - 30 * u, wy = y - 10 * u;
       return bkKn(`M${r1(a)} ${r1(wy)}V${r1(y - 30 * u)}Q${r1(a)} ${r1(y - 38 * u)} ${r1(a + 12 * u)} ${r1(y - 39 * u)}L${r1(a + 40 * u)} ${r1(y - 41 * u)}L${r1(a + 57 * u)} ${r1(y - 60 * u)}`
@@ -1979,19 +2212,21 @@ function bkNoche(W, H, u){
   return bkLn(d);
 }
 // El lugar, de fondo
-function bkFondo(f, W, H, gy, P, noche, denso){
-  const u = P / 100, vert = H > W, o = [];
+function bkFondo(f, W, H, gy, P, noche, denso, sin = []){
+  const u = P / 100, vert = H > W, o = [], no = k => sin.includes(k);   // no('edificio'): pediste que no esté
   const piso = bkL([0, gy], [W, gy]), zocalo = bkL([0, gy - 5 * u], [W, gy - 5 * u]);
   switch (f) {
     case 'plaza': {
-      if (denso) [[-.02, 1.75], [.3, 1.5], [.63, 1.65], [.97, 1.55]].forEach(([fx, h]) => o.push(bkArbol(W * fx, gy, P * h)));
+      if (no('arbol')) { if (!vert && !no('farol')) o.push(bkFarol(W * .82, gy, P)); }
+      else if (denso) [[-.02, 1.75], [.3, 1.5], [.63, 1.65], [.97, 1.55]].forEach(([fx, h]) => o.push(bkArbol(W * fx, gy, P * h)));
       else {
         o.push(bkArbol(W * .04, gy, P * (vert ? 2 : 1.75)), bkArbol(W * .97, gy, P * (vert ? 1.8 : 1.6)));
-        if (!vert) o.push(bkFarol(W * .82, gy, P));
+        if (!vert && !no('farol')) o.push(bkFarol(W * .82, gy, P));
       }
       break;
     }
     case 'calle': {
+      if (no('edificio')) { o.push(bkLn(bkL([0, gy + 7 * u], [W, gy + 7 * u]))); break; }   // solo la vereda y el cordón
       const hs = [.62, .78, .68, .8, .58, .74, .7], ws = [64, 52, 72, 56, 66, 50, 60];   // alto de cada edificio, según el piso: arriba queda cielo
       let d = '', v = '';
       for (let x = -8 * u, i = 0; x < W; i++) {
@@ -2005,17 +2240,17 @@ function bkFondo(f, W, H, gy, P, noche, denso){
     case 'playa': {
       const hy = gy - 55 * u; let d = bkL([0, hy], [W, hy]);
       for (let x = 14 * u, k = 0; x < W; x += 46 * u, k++) { const y = hy + (k % 2 ? 10 : 18) * u; d += `M${r1(x)} ${r1(y)}q${r1(4 * u)} ${r1(-3.5 * u)} ${r1(8 * u)} 0t${r1(8 * u)} 0`; }
-      o.push(bkLn(d)); if (!noche) o.push(bkSol(W * .8, H * .15, 9 * u)); break;
+      o.push(bkLn(d)); if (!noche && !no('sol')) o.push(bkSol(W * .8, H * .15, 9 * u)); break;
     }
     case 'campo': {
       o.push(bkLn(`M0 ${r1(gy - 48 * u)}Q${r1(W * .3)} ${r1(gy - 92 * u)} ${r1(W * .6)} ${r1(gy - 52 * u)}T${r1(W)} ${r1(gy - 58 * u)}`));
       let d = bkL([0, gy - 24 * u], [W, gy - 24 * u]) + bkL([0, gy - 12 * u], [W, gy - 12 * u]);
       for (let x = 6 * u; x < W; x += 34 * u) d += bkL([x, gy], [x, gy - 30 * u]);
-      o.push(bkLn(d)); if (!noche) o.push(bkSol(W * .8, H * .14, 9 * u)); break;
+      o.push(bkLn(d)); if (!noche && !no('sol')) o.push(bkSol(W * .8, H * .14, 9 * u)); break;
     }
     case 'casa': {
       o.push(bkLn(zocalo));
-      if (vert) { const x = W * .5, t = gy - 192 * u; o.push(bkLn(bkL([x, 0], [x, t])) + bkKn(`M${r1(x - 6 * u)} ${r1(t)}H${r1(x + 6 * u)}L${r1(x + 13 * u)} ${r1(t + 11 * u)}H${r1(x - 13 * u)}Z`)); }
+      if (vert && !no('lampara') && !no('luces')) { const x = W * .5, t = gy - 192 * u; o.push(bkLn(bkL([x, 0], [x, t])) + bkKn(`M${r1(x - 6 * u)} ${r1(t)}H${r1(x + 6 * u)}L${r1(x + 13 * u)} ${r1(t + 11 * u)}H${r1(x - 13 * u)}Z`)); }
       break;
     }
     case 'oficina': {
@@ -2037,10 +2272,11 @@ function bkFondo(f, W, H, gy, P, noche, denso){
         d += bkL([W * .04, y], [W * .96, y]);
         for (let x = W * .07 + r * 7 * u, k = 0; x < W * .94; x += 15 * u, k++) { const bh = (k % 3 === 1 ? 21 : 16) * u; d += bkR(x - 3.5 * u, y - bh + 6 * u, 7 * u, bh - 6 * u) + bkL([x, y - bh + 6 * u], [x, y - bh]); }
       });
-      [W * .3, W * .7].forEach(x => { d += bkL([x, 0], [x, gy - 175 * u]) + `M${r1(x - 9 * u)} ${r1(gy - 165 * u)}L${r1(x - 5 * u)} ${r1(gy - 175 * u)}H${r1(x + 5 * u)}L${r1(x + 9 * u)} ${r1(gy - 165 * u)}Z`; });
+      if (!no('lampara') && !no('luces')) [W * .3, W * .7].forEach(x => { d += bkL([x, 0], [x, gy - 175 * u]) + `M${r1(x - 9 * u)} ${r1(gy - 165 * u)}L${r1(x - 5 * u)} ${r1(gy - 175 * u)}H${r1(x + 5 * u)}L${r1(x + 9 * u)} ${r1(gy - 165 * u)}Z`; });
       o.push(bkLn(d + zocalo)); break;
     }
     case 'fiesta': {
+      if (no('luces')) break;
       let d = '', c = '';
       [[H * .07, H * .2], [H * .15, H * .29]].forEach(([y0, yc], r) => {
         const yq = yc * 2 - y0;
@@ -2079,7 +2315,7 @@ function bkFondo(f, W, H, gy, P, noche, denso){
       break;
     }
   }
-  if (noche && BK_AFUERA.includes(f)) o.unshift(bkNoche(W, H, u));
+  if (noche && BK_AFUERA.includes(f) && !no('luna')) o.unshift(bkNoche(W, H, u));
   if (f !== 'auto') o.push(bkLn(piso));
   return o.join('');
 }
@@ -2090,10 +2326,12 @@ function bkEscena(b, W, H, noche, denso){
   const vert = H / W > 1.5, cuad = !vert && W / H < 1.5;   // 4:5 y 1:1 se dibujan como cuadrados
   const gy = r1(H * (vert ? .8 : cuad ? .8 : .83));
   let P = vert ? W * .6 : cuad ? Math.min(W, H) * .42 : H * .47;
-  const enAuto = b.fondo === 'auto';
-  const gente = b.gente.slice(0, enAuto ? 2 : 5).map(p => ({n: p.n, pose: enAuto ? 'sentado' : p.pose}));
-  const cosas = b.cosas.filter(c => !(enAuto && c === 'auto'));
+  const enAuto = b.fondo === 'auto', sin = b.sin || [];
+  const cosas = b.cosas.filter(c => !(enAuto && c === 'auto') && !sin.includes(c));
   const ancla = enAuto ? '' : cosas.find(c => BK_ANCLA.includes(c)) || '';
+  // Sentados sin banco, sillón, cama ni mesa: en una silla. Afuera (la vereda, la playa…) o si pediste "sin sillas": en el piso
+  const alPiso = !enAuto && !['banco', 'sillon', 'cama', 'mesa', 'escritorio'].includes(ancla) && (sin.includes('silla') || BK_AFUERA.includes(b.fondo) && !cosas.includes('silla'));
+  const gente = b.gente.slice(0, enAuto ? 2 : 5).map(p => ({n: p.n, pose: enAuto ? 'sentado' : p.pose === 'sentado' && alPiso ? 'piso' : p.pose, nene: p.edad === 'nene', tiene: p.tiene || ''}));
   const n = gente.length;
   // Separación entre personas; si no entran todas, se achican
   const gap = enAuto ? .62 : n > 1 ? Math.max(...gente.map(p => p.pose === 'sentado' ? .36 : ['caminando', 'bailando'].includes(p.pose) ? .44 : .4)) : 0;
@@ -2101,11 +2339,12 @@ function bkEscena(b, W, H, noche, denso){
   if (need > avail) P *= avail / need;
   const u = P / 100, span = (n - 1) * gap * P;
   const xs = gente.map((_, i) => W / 2 - span / 2 + i * gap * P);
-  // Quién tiene qué en la mano
-  const lleva = gente.map(p => p.pose === 'celular' ? 'celular' : '');
+  const Pq = p => p.nene ? P * .64 : P;   // un nene, más bajo
+  // Quién tiene qué en la mano (lo que dice cada uno, y lo demás a quien tenga las manos libres; la pelota va en el piso)
+  const lleva = gente.map(p => p.pose === 'celular' ? 'celular' : p.tiene);
   const sobra = [];
-  cosas.filter(c => BK_MANO.includes(c)).forEach(c => {
-    if (c === 'celular' && lleva.includes('celular')) return;
+  cosas.filter(c => BK_MANO.includes(c) && c !== 'pelota').forEach(c => {
+    if (lleva.includes(c)) return;
     const i = lleva.findIndex((x, j) => !x && !['bailando', 'saludando'].includes(gente[j].pose));
     if (i >= 0) lleva[i] = c; else sobra.push(c);
   });
@@ -2122,15 +2361,15 @@ function bkEscena(b, W, H, noche, denso){
   const atras = ['banco', 'sillon', 'cama', 'barra', 'mostrador'].includes(ancla), adelante = ancla === 'mesa' || ancla === 'escritorio';
   const conSillas = !enAuto && sentados.length && !['banco', 'sillon', 'cama', 'mesa', 'escritorio'].includes(ancla);
 
-  const F = [bkFondo(b.fondo, W, H, gy, P, noche, denso)], Pa = [], S = [], X = [], A = [], D = [], Sol = [];
+  const F = [bkFondo(b.fondo, W, H, gy, P, noche, denso, sin)], Pa = [], S = [], X = [], A = [], D = [], Sol = [];
   // En la pared (de cerca, repartidas en toda la pared para que se vean)
   let pared = cosas.filter(c => BK_PARED.includes(c));
-  if (b.fondo === 'casa' && !pared.length) pared = ['ventana', 'cuadro'];
+  if (b.fondo === 'casa' && !pared.length) pared = ['ventana', 'cuadro'].filter(c => !sin.includes(c));
   if (denso && pared.length) [.14, .38, .62, .86].forEach((fx, i) => Pa.push(bkCosa(pared[i % pared.length], W * fx, gy, P)));
   else (vert ? [W * .3, W * .76] : [W * .2, W * .8]).forEach((x, i) => { if (pared[i]) Pa.push(bkCosa(pared[i], x, gy, P)); });
   // A los costados de la gente
   const ya = b.fondo === 'plaza' ? ['arbol', 'farol'] : [];
-  const lados = cosas.filter(c => BK_MEDIO[c] && !BK_PARED.includes(c) && !ya.includes(c) && !(c === 'silla' && conSillas)).slice(0, 2);
+  const lados = cosas.filter(c => BK_MEDIO[c] && !BK_PARED.includes(c) && !ya.includes(c) && !(c === 'silla' && conSillas) && !(c === 'pelota' && (n || lleva.includes('pelota')))).slice(0, 2);
   const izq = Math.min(n ? xs[0] - .3 * P : W / 2, ancla ? ax - aw / 2 : W / 2), der = Math.max(n ? xs[n - 1] + .3 * P : W / 2, ancla ? ax + aw / 2 : W / 2);
   lados.forEach((k, i) => {
     const hw = BK_MEDIO[k] * u;
@@ -2156,9 +2395,12 @@ function bkEscena(b, W, H, noche, denso){
   if (atras) A.push(bkAncla(ancla, ax, gy, P, aw));
   const gen = gente.map((p, i) => {
     const it = lleva[i], mano = it === 'celular' ? 'cara' : p.pose === 'saludando' ? 'arriba' : it ? 'tener' : '';
-    const sx = n > 1 && i === n - 1 && p.pose !== 'caminando' ? -1 : 1;
-    return {n: p.n, pose: p.pose, it, mano, sx, x: xs[i], fg: bkPersona(xs[i], gy, P, p.pose, mano, sx)};
+    const sx = n > 1 && i === n - 1 && p.pose !== 'caminando' ? -1 : 1, Pp = Pq(p);
+    const y = p.pose === 'sentado' ? gy - .27 * (P - Pp) : gy;   // un nene sentado en una silla o un banco de grandes: los pies no llegan al piso
+    return {n: p.n, pose: p.pose, it, mano, sx, x: xs[i], P: Pp, nene: p.nene, fg: bkPersona(xs[i], y, Pp, p.pose, mano, sx, p.nene)};
   });
+  // La pelota, en el piso al lado del primero
+  if (n && cosas.includes('pelota') && !lleva.includes('pelota')) D.push(bkCosa('pelota', xs[0] + (gen[0].sx > 0 ? .24 : -.24) * P, gy, P));
   if (adelante) {
     D.push(bkAncla(ancla, W / 2, gy, P, aw));
     const t = gy - 42 * u, sobre = [cosas.includes('notebook') ? 'notebook' : '', cosas.includes('plato') ? 'plato' : '', ...sobra].filter(Boolean).slice(0, 3);
@@ -2176,14 +2418,14 @@ function bkPalito(p, o = {}){
   const fg = p.fg, hc = `cx="${r1(fg.head[0])}" cy="${r1(fg.head[1])}" r="${r1(fg.r)}"`;
   let s = `<path class="h" d="${fg.d}"/><path d="${fg.d}"/><circle class="h" ${hc}/><circle class="k" ${hc}/>`;
   if (o.dir) { const [x, y] = fg.head, r = fg.r, d = o.dir; s += bkLn(bkL([x + d * r * .95, y - r * .25], [x + d * r * 1.32, y + r * .14], [x + d * r * .92, y + r * .3])); }
-  if (p.it) { const d = bkItem(p.it, fg.hand[0], fg.hand[1], o.P); s += `<path class="h2" d="${d}"/>` + bkKn(d); }
+  if (p.it) { const d = bkItem(p.it, fg.hand[0], fg.hand[1], p.P || o.P); s += `<path class="h2" d="${d}"/>` + bkKn(d); }
   return o.blur ? `<g class="dz" filter="url(#${o.blur})">${s}</g>` : `<g>${s}</g>`;
 }
 /* Una persona de la cintura (o de los hombros) para arriba: la cabeza en (x, y) con radio s, cortada en yb.
    cara: frente (los dos ojos) | 34 (mira hacia dir) | perfil (un ojo y la nariz, hacia dir) | atras (la nuca) */
 function bkBusto(x, y, s, yb, o = {}){
   const dir = o.dir || 1, cara = o.cara || 'frente', pf = cara === 'perfil';
-  const hw = (pf ? 1.45 : 2.1) * s, sy = y + 1.62 * s, bx = pf ? x - dir * .3 * s : x;   // de perfil, el cuerpo queda un poco atrás
+  const hw = (pf ? 1.45 : 2.1) * (o.nene ? .78 : 1) * s, sy = y + (o.nene ? 1.42 : 1.62) * s, bx = pf ? x - dir * .3 * s : x;   // de perfil, el cuerpo queda un poco atrás
   const L = bx - hw, R = bx + hw, bot = Math.max(yb, sy + 1.2 * s);
   let out = bkKn(`M${r1(L + .1 * s)} ${r1(bot)}L${r1(L)} ${r1(sy + .9 * s)}Q${r1(L)} ${r1(sy)} ${r1(bx - hw * .5)} ${r1(sy - .06 * s)}L${r1(x - .36 * s)} ${r1(sy - .2 * s)}V${r1(y + .7 * s)}`
     + `H${r1(x + .36 * s)}V${r1(sy - .2 * s)}L${r1(bx + hw * .5)} ${r1(sy - .06 * s)}Q${r1(R)} ${r1(sy)} ${r1(R)} ${r1(sy + .9 * s)}L${r1(R - .1 * s)} ${r1(bot)}Z`);
@@ -2219,16 +2461,16 @@ function bkCerca(b, W, H, noche, id){
   if (!E1.gen.length) return bkAmplio(b, W, H, noche, id, E1);
   const prim = b.plano !== 'medio', vert = H / W > 1.5;
   const foco = E1.gen.find(p => b.foco && p.n === b.foco) || (prim ? E1.gen[0] : null), set = foco ? [foco] : E1.gen;
-  const r0 = E1.gen[0].fg.r, x0 = Math.min(...set.map(p => p.x)), x1 = Math.max(...set.map(p => p.x));
+  const r0 = Math.max(...set.map(p => p.fg.r)), x0 = Math.min(...set.map(p => p.x)), x1 = Math.max(...set.map(p => p.x));
   let z = (prim ? (vert ? W : H) * .2 : (vert ? W * .155 : H * .11)) / r0;   // plano medio: de la cintura para arriba
   if (!foco) z = Math.min(z, W * .96 / (x1 - x0 + 4.6 * r0));
   if (z < 1.3) return bkAmplio(b, W, H, noche, id, E1);
   const E = bkEscena(b, W * z, H * z, noche, true), fp = set.map(p => E.gen[E1.gen.indexOf(p)]);
-  const ox = (Math.min(...fp.map(p => p.x)) + Math.max(...fp.map(p => p.x))) / 2 - W / 2, oy = fp[0].fg.head[1] - H * (prim ? .42 : vert ? .4 : .33);
+  const ox = (Math.min(...fp.map(p => p.x)) + Math.max(...fp.map(p => p.x))) / 2 - W / 2, oy = Math.min(...fp.map(p => p.fg.head[1])) - H * (prim ? .42 : vert ? .4 : .33);
   const enteros = E.gy - oy < H - 4;   // si se les ven los pies, van de cuerpo entero
   const cara = b.desde === 'atras' ? 'atras' : b.desde === 'perfil' ? 'perfil' : 'frente', n = E.gen.length;
   const Q = E.gen.map((p, i) => enteros ? bkPalito(p, {P: E.P, dir: cara === 'perfil' ? (n > 1 && i >= n / 2 ? -1 : 1) : 0})
-    : `<g>${bkBusto(p.fg.head[0], p.fg.head[1], p.fg.r, oy + H + 4, {cara, dir: n > 1 && i >= n / 2 ? -1 : 1, it: p.it, mano: p.mano})}</g>`);
+    : `<g>${bkBusto(p.fg.head[0], p.fg.head[1], p.fg.r, oy + H + 4, {cara, dir: n > 1 && i >= n / 2 ? -1 : 1, it: p.it, mano: p.mano, nene: p.nene})}</g>`);
   const fondo = prim ? `<g filter="url(#${id}-f)">${bkFondoCapas(E)}</g>` : bkFondoCapas(E);   // de muy cerca, el fondo se ve borroso
   return {s: bkTr(ox, oy, fondo + E.A + E.solos + Q.join('') + E.D), et: E.gen.map(p => [p.fg.head[0] - ox, p.fg.head[1] - p.fg.r - 4 - oy, p.n])};
 }
@@ -2247,13 +2489,15 @@ function bkHombro(b, W, H, noche, id){
   const resto = G.map((p, i) => i === iX || i === iY ? '' : bkBusto(W * (.62 + .1 * ((i % 3) - 1)), yY + sY * .2, sY * .8, H + 4, {cara: '34', dir: -1})).join('');
   const mesa = ['mesa', 'escritorio', 'barra', 'mostrador'].includes(E1.ancla) ? bkKn(`M-2 ${r1(H * .86)}H${r1(W + 2)}V${r1(H + 2)}H-2Z`) : '';
   const pY = G[iY], pX = G[iX];
+  const kY = pY.nene && !pX.nene ? .8 : 1, kX = pX.nene && !pY.nene ? .8 : 1;   // un nene al lado de un grande: más chico y más abajo
+  const sY2 = sY * kY, yY2 = yY + (1 - kY) * 4 * sY, sX2 = sX * kX, yX2 = yX + (1 - kX) * 3 * sX;
   return {s: `<g filter="url(#${id}-f)">${bkTr(ox, oy, bkFondoCapas(E))}</g><g class="x">${resto}</g>`
-      + bkBusto(xY, yY, sY, H + 4, {cara: '34', dir: 1, it: pY.it, mano: pY.mano}) + mesa
-      + `<g class="dz" filter="url(#${id}-d)">${bkBusto(xX, yX, sX, H + 4, {cara: b.desde === 'perfil' ? 'perfil' : 'atras', dir: -1})}</g>`,
-    et: [[xY, yY - sY - 4, pY.n], [xX - sX * .3, yX - sX - 4, pX.n]]};
+      + bkBusto(xY, yY2, sY2, H + 4, {cara: '34', dir: 1, it: pY.it, mano: pY.mano, nene: pY.nene}) + mesa
+      + `<g class="dz" filter="url(#${id}-d)">${bkBusto(xX, yX2, sX2, H + 4, {cara: b.desde === 'perfil' ? 'perfil' : 'atras', dir: -1, nene: pX.nene})}</g>`,
+    et: [[xY, yY2 - sY2 - 4, pY.n], [xX - sX2 * .3, yX2 - sX2 - 4, pX.n]]};
 }
 // Detalle: la cosa bien de cerca (en la mano, en la mesa, o el timbre de una puerta) y el lugar borroso atrás
-const BK_ALTO = {celular: [9, -2.5], copa: [14, -5], taza: [9, -4], botella: [17, -6.5], papel: [13, -5.5], regalo: [17, -2.3], caja: [12, -1], bolsa: [19, 6.8], microfono: [15, -6.5]};
+const BK_ALTO = {celular: [9, -2.5], copa: [14, -5], taza: [9, -4], botella: [17, -6.5], lata: [10, -3], papel: [13, -5.5], regalo: [17, -2.3], caja: [12, -1], bolsa: [19, 6.8], microfono: [15, -6.5], pelota: [12, -4]};
 function bkDetalle(b, W, H, noche, id){
   const k = b.detalle || b.cosas.find(c => BK_MANO.includes(c)) || (b.cosas.includes('puerta') ? 'puerta' : '') || b.cosas.find(c => c === 'plato' || c === 'notebook') || '';
   if (!k || !(BK_ALTO[k] || ['puerta', 'plato', 'notebook'].includes(k))) return null;
@@ -2280,6 +2524,8 @@ function bkDetalle(b, W, H, noche, id){
 function bkArriba(k, x, y, s){
   switch (k) {
     case 'copa': case 'botella': return bkKn(bkC(x, y, 3.6 * s)) + bkLn(bkC(x, y, 2.2 * s));
+    case 'lata': return bkKn(bkC(x, y, 2.8 * s)) + bkLn(bkC(x, y, 1.8 * s) + bkL([x - .6 * s, y - 1 * s], [x + .6 * s, y - 1 * s]));
+    case 'pelota': return bkKn(bkC(x, y, 4.5 * s)) + bkLn(`M${r1(x - 4.5 * s)} ${r1(y)}Q${r1(x)} ${r1(y - 2.5 * s)} ${r1(x + 4.5 * s)} ${r1(y)}`);
     case 'taza': return bkLn(bkL([x + 3.4 * s, y - 1.2 * s], [x + 5.6 * s, y - 1.2 * s], [x + 5.6 * s, y + 1.2 * s], [x + 3.4 * s, y + 1.2 * s])) + bkKn(bkC(x, y, 3.6 * s)) + bkLn(bkC(x, y, 2.6 * s));
     case 'plato': return bkKn(bkC(x, y, 7 * s)) + bkLn(bkC(x, y, 5 * s) + bkC(x - 1.6 * s, y - 1 * s, 1.3 * s) + bkC(x + 1.8 * s, y + .4 * s, 1.3 * s) + bkC(x - .2 * s, y + 2 * s, 1.3 * s));
     case 'celular': return bkKn(bkRR(x - 2.8 * s, y - 5 * s, 5.6 * s, 10 * s, 1.2 * s)) + bkLn(bkR(x - 2 * s, y - 3.8 * s, 4 * s, 7.6 * s));
@@ -2316,11 +2562,11 @@ function bkCenital(b, W, H){
     });
     lug.forEach(([fx, abajo], i) => {
       const x = tx + tw * fx, y = abajo ? ty + th + 1.2 * s : ty - 1.2 * s;
-      out += bkDesdeArriba(x, y, s * 1.1, abajo ? 0 : 180); et.push([x, abajo ? y - 4 * s : y - 4 * s, G[i].n]);
+      out += bkDesdeArriba(x, y, s * (G[i].edad === 'nene' ? .8 : 1.1), abajo ? 0 : 180); et.push([x, abajo ? y - 4 * s : y - 4 * s, G[i].n]);
     });
   } else {
     out += `<g class="f">${bkLn([.2, .5, .8].map((f, i) => bkL([W * .08 + i * 7 * s, H * f], [W * .08 + i * 7 * s + 14 * s, H * f])).join('') + bkL([W * .7, H * .3], [W * .86, H * .3]))}</g>`;
-    G.forEach((p, i) => { const x = W / 2 + (i - (n - 1) / 2) * 13 * s, y = H * .52 + (i % 2 ? 5 * s : -5 * s); out += bkDesdeArriba(x, y, s * 1.3, 0); et.push([x, y - 6 * s, p.n]); });
+    G.forEach((p, i) => { const x = W / 2 + (i - (n - 1) / 2) * 13 * s, y = H * .52 + (i % 2 ? 5 * s : -5 * s); out += bkDesdeArriba(x, y, s * (p.edad === 'nene' ? .95 : 1.3), 0); et.push([x, y - 6 * s, p.n]); });
   }
   for (let k = 0; k < Math.min(b.extras || 0, 4); k++) out += `<g class="x">${bkDesdeArriba(W * (k % 2 ? .9 : .1), H * (.15 + .7 * (k >> 1)), s * .9, k % 2 ? -90 : 90)}</g>`;
   return {s: out, et};
@@ -2490,26 +2736,44 @@ function bkRef(g, e){
 const BK_ADENTRO = ['casa', 'oficina', 'cocina', 'bar', 'local'];
 const BK_SOLO_ADENTRO = ['cuadro', 'tele', 'lampara', 'heladera', 'estante', 'cama', 'sillon', 'escritorio'];
 function bkDe(g, e){
+  if (bkNada(g, e)) return null;   // pantalla en negro, un texto, un logo, o "sin imagen": no lleva dibujo
   const r = bkRef(g, e);
   let b = limpiaBoceto(r.boceto);
   if (!b) b = bocetoAuto(g, r);
   // Dibujos de antes, sin cámara: la cámara sale del plano de la escena
   else if (r.boceto.plano == null) Object.assign(b, camAuto(g, r, b.gente.map(p => p.n).filter(Boolean)));
   if (!b) return null;
+  b.sin = b.sin || [];
   // Una escena en exterior pasa afuera: en la vereda, no en el living (salvo que tu Imagen diga otra cosa)
   if (r.ie === 'EXT' && BK_ADENTRO.includes(b.fondo) && !pick(KW_FONDO, normTxt(r.imagen))) {
     b.fondo = 'calle'; b.cosas = b.cosas.filter(c => !BK_SOLO_ADENTRO.includes(c));
   }
-  return bkOjoCerca(Object.assign(b, bkPide(g, r, b)), normTxt(r.imagen));
+  bkEdades(g, r, b);
+  Object.assign(b, bkPide(g, r, b));
+  // Lo que pediste que no esté, no está
+  b.cosas = b.cosas.filter(c => !b.sin.includes(c));
+  if (b.sin.includes('gente')) b.extras = 0;
+  if (b.sin.includes('fondo')) b.fondo = '';
+  // Solo una cosa en la mano, sin nadie y sin lugar ("la pantalla del celular"): esa cosa de cerca
+  if (!b.gente.length && !b.extras && !b.fondo && b.plano === 'amplio' && b.desde !== 'arriba' && b.cosas.some(c => BK_MANO.includes(c))) b.plano = 'detalle';
+  return bkOjoCerca(b, normTxt(r.imagen));
+}
+// De noche: si la escena es de noche, o si tu Imagen lo dice ("de noche"); "de día" en la Imagen gana
+function bkEsNoche(e){
+  const t = normTxt(e.imagen);
+  return /\b(de dia|a la manana|al mediodia|a la tarde)\b/.test(t) ? false : e.dn === 'NOCHE' || /\b(de noche|a la noche|noche|nocturn\w*)\b/.test(t);
 }
 const fmtBk = f => f === '16:9' ? 'h' : f === '9:16' ? 'v' : 's';
 function bocetoHTML(g, e, o = {}){
   const r = bkRef(g, e);
-  if (r === e && e.tomas.length && e.tomas.every(t => { const p = byId(g.planos, t.plano); return p && NO_SE_GRABA.includes(p.enc); })) return '';   // gráfica o archivo: no hay nada que dibujar
+  if (bkNada(g, e)) {   // no lleva dibujo: el cuadro queda en blanco, del formato del video
+    const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'], svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg>`;
+    return o.mini ? `<div class="bk bk--mini bk--nada" aria-hidden="true"><div class="bk__fr">${svg}</div></div>` : `<figure class="bk bk--nada"><div class="bk__fr">${svg}</div></figure>`;
+  }
   let b = bkDe(g, e);
   if (!b) return '';
   b = bkListo(b);
-  const svg = bocetoSVG(g, b, r.dn === 'NOCHE');
+  const svg = bocetoSVG(g, b, bkEsNoche(r));
   if (o.mini) return `<div class="bk bk--mini" aria-hidden="true"><div class="bk__fr">${svg}</div></div>`;
   return `<figure class="bk"><div class="bk__fr">${svg}</div></figure>`;   // sin texto abajo: el cliente ve solo el dibujo
 }
@@ -2522,7 +2786,7 @@ function bkPNG(g, e){
     try {
       const b = bkDe(g, e); if (!b) return res('');
       const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'], k = 2;
-      const svg = bocetoSVG(g, bkListo(b), bkRef(g, e).dn === 'NOCHE', {etiquetas: true})
+      const svg = bocetoSVG(g, bkListo(b), bkEsNoche(bkRef(g, e)), {etiquetas: true})
         .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${W * k}" height="${H * k}" `)
         .replace(/<defs>/, `<style>${BK_CSS_PNG}</style><rect x="0" y="0" width="${W}" height="${H}" fill="#fff" stroke="none"/><defs>`);
       const img = new Image();
@@ -3164,7 +3428,11 @@ function slim(g){
   const c = clone(g); delete c.links;
   // Tu "Imagen" no viaja en el link: el dibujo que armó con ella va ya hecho, así el cliente ve lo mismo que vos
   // (con lo que pediste en la Imagen ya aplicado: la cámara, el ojo de pez, el lugar)
-  c.escenas.forEach(e => { if (String(e.imagen || '').trim() && !e.bkIgual) { const b = bkDe(c, e); if (b) e.boceto = b; } });
+  // (y lo que salió del texto de la escena, que tampoco viaja: los nenes, la pantalla en negro)
+  c.escenas.forEach(e => {
+    if (bkNada(c, e)) { if (!e.bkIgual) { e.bkNada = 1; delete e.boceto; } }
+    else if (!e.bkIgual) { const b = bkDe(c, e); if (b) e.boceto = b; }
+  });
   c.escenas.forEach(e => { delete e.borrador; delete e.org; delete e.imagen; delete e.orgImg; delete e.bkIgualTxt; e.tomas.forEach(t => { if (!t.dur) delete t.dur; if (t.trans === 'corte') delete t.trans; }); });
   return c;
 }
