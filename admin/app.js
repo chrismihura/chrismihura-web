@@ -993,7 +993,7 @@ function applyOrg(g, list, res){
     e.tomas = tomas; marcas(e);
     const nuevoT = cap(str(x.titulo)).slice(0, 80), viejo = e.titulo.trim();
     if (nuevoT && !viejo) e.titulo = nuevoT;
-    else if (nuevoT && normTxt(viejo) === normTxt(nuevoT)) e.titulo = nuevoT;   // misma palabra, con la ortografía corregida
+    else if (nuevoT && (normTxt(viejo) === normTxt(nuevoT) || ortoParecido(viejo, nuevoT))) e.titulo = nuevoT;   // el mismo nombre, con la ortografía corregida
     else if (nuevoT && camara(viejo) && !camara(nuevoT)) {
       // El nombre de la escena en realidad decía cómo va la cámara: pasa a ser la primera línea del texto
       e.borrador = `${capText(viejo)}\n${e.borrador.trim()}`; e.titulo = nuevoT;
@@ -1053,6 +1053,141 @@ function personasDe(g){
   const have = g.necesitamos.personas.map(it => it.t.toLowerCase());
   return [...speakers(g).values()].map(s => s.name).filter(n => !/^voz en off$/i.test(n) && !have.some(h => h.includes(n.toLowerCase())));
 }
+/* ================= Ortografía =================
+   Al organizar se corrige todo lo que escribiste: el título y la idea del guion; en cada escena el nombre, el lugar,
+   el texto de Escribir, la Imagen y las tomas; los planos que usa y lo que hace falta. Tildes, ¿ ¡, puntuación y
+   mayúsculas. Primero una corrección propia (anda siempre, aunque no haya conexión) y después la del organizador.
+   Nunca cambia tus palabras: si una corrección se aleja de lo que escribiste, no se usa. */
+const ORTO_L = 'A-Za-zÁÉÍÓÚÜÑáéíóúüñ', ORTO_NO = `(?![${ORTO_L}])`, ORTO_ANT = `(?<![${ORTO_L}])`;
+// Palabras que sin tilde no existen (o casi nunca se usan así)
+const ORTO = Object.fromEntries(`también después acá allá ahí así aquí allí además jamás quizás adiós detrás atrás través según ningún algún común más
+  todavía día días café mamá tío tía tíos tías cámara cámaras teléfono teléfonos música película películas último última últimos últimas
+  rápido rápida rápidos rápidas rápidamente fácil fácilmente difícil técnico técnica técnicos lámpara sábado sábados miércoles sofá sillón
+  sillones botón corazón razón salón rincón jardín balcón colchón avión camión millón cajón limón jamón país éxito página páginas mínimo máximo
+  único única próximo próxima básico clásico mágico electrónico título títulos capítulo árbol árboles lápiz útil móvil césped álbum
+  policía energía alegría fotografía búsqueda imágenes jóvenes exámenes tenés querés podés decís venís salís sentís vivís pedís seguís
+  sabés hacés tomá agarrá mirá escuchá andá llevá traé poné vení decí salí esperá parate sentate`.split(/\s+/).filter(Boolean)
+  .map(w => [w.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), w]).filter(([a, b]) => a !== b && !['sabes', 'haces', 'toma', 'agarra', 'mira', 'escucha', 'anda', 'lleva', 'trae', 'pone', 'espera'].includes(a)));
+// Palabras en -on que van sin tilde (nombres en inglés, etc.)
+const ORTO_INGLES = /^(jason|colon|canon|gordon|nelson|bacon|lemon|boston|hilton|dalton|elton|milton|carlton|preston|london|iron|marlon|brandon|aaron|byron)$/;
+// "¡Qué lindo!" (y no "¡Que te vaya bien!"): solo antes de estas palabras
+const ORTO_QUE = 'lindo|linda|lindos|lindas|bueno|buena|buenos|buenas|buenisimo|buenisima|bien|mal|rico|rica|feo|fea|hermoso|hermosa|loco|locura|barbaro|bárbaro|genial|frio|frío|calor|suerte|cosa|placer|alegria|alegría|bronca|verguenza|vergüenza|asco|miedo|lastima|lástima|pena|grande|chiquito|lio|lío|quilombo|divino|divina|increible|increíble|buenísimo|buenísima|facha|onda|nervios';
+const ORTO_Q = 'por ?que|que|como|cuando|donde|adonde|quien|quienes|cual|cuales|cuanto|cuanta|cuantos|cuantas';
+const ORTO_TILDE = {por: 'por qué', porque: 'por qué', que: 'qué', como: 'cómo', cuando: 'cuándo', donde: 'dónde', adonde: 'adónde', quien: 'quién', quienes: 'quiénes',
+  cual: 'cuál', cuales: 'cuáles', cuanto: 'cuánto', cuanta: 'cuánta', cuantos: 'cuántos', cuantas: 'cuántas'};
+const comoEra = (w, n) => w === w.toUpperCase() && w.length > 1 ? n.toUpperCase() : /^[A-ZÁÉÍÓÚÑ]/.test(w) ? n.charAt(0).toUpperCase() + n.slice(1) : n;
+// "como estas?" → "¿cómo estas?": el ¿ va donde empieza la pregunta (después de la coma si arranca con "cómo", "qué"…)
+function ortoAbre(seg, fin){
+  const abre = fin[0] === '?' ? '¿' : '¡';
+  if (seg.includes(abre)) return seg;
+  const q = abre === '¿' && seg.match(new RegExp(`,\\s*((?:y\\s+)?(?:${ORTO_Q})${ORTO_NO})`, 'i'));
+  if (q) { const i = q.index + q[0].length - q[1].length; return seg.slice(0, i) + abre + seg.slice(i); }
+  const m = seg.match(/^(\s*(?:[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]*(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]*){0,2}\s*[-–—]\s+)?(?:\([^)]*\)\s*)?(?:[-–—]\s*)?[*"“«']?)/);
+  return m[1].length >= seg.length ? seg : seg.slice(0, m[1].length) + abre + seg.slice(m[1].length);
+}
+const ORTO_ABREV = /(?:^|[^A-Za-z])(ej|etc|sr|sra|srta|dr|dra|aprox|pag|tel|vs|min|seg|hs|nro|num|av|depto)$/i;
+function ortoLinea(l){
+  if (!l.trim()) return l;
+  // ¿ ¡ que faltan
+  let out = '', ini = 0, m; const FIN = /[?!]+(?=[\s"”»')\]*]|$)|[.…;]+(?=\s|$)|:(?=\s)/g;
+  while ((m = FIN.exec(l))) {
+    const seg = l.slice(ini, m.index), fin = m[0];
+    out += (/^[?!]/.test(fin) && /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(seg) ? ortoAbre(seg, fin) : seg) + fin; ini = m.index + fin.length;
+  }
+  l = out + l.slice(ini);
+  // ¿qué?, ¿cómo?, ¿por qué?…
+  l = l.replace(new RegExp(`(¿\\s*(?:[Yy]\\s+)?)(${ORTO_Q})${ORTO_NO}`, 'gi'), (x, a, w) => a + comoEra(w, ORTO_TILDE[w.toLowerCase().split(' ')[0]] || w));
+  l = l.replace(new RegExp(`(¡\\s*)(que)(\\s+(?:${ORTO_QUE})${ORTO_NO})`, 'gi'), (x, a, w, b) => a + comoEra(w, 'qué') + b);
+  // Palabras sin tilde: "tambien", "cancion", "television", "cordon"… (los links no se tocan)
+  l = l.replace(new RegExp(`(https?:\\/\\/\\S+|www\\.\\S+|\\S+@\\S+)|[${ORTO_L}]+`, 'g'), (w, url) => {
+    if (url) return w;
+    const k = w.toLowerCase();
+    if (ORTO[k]) return comoEra(w, ORTO[k]);
+    if (k.length >= 5 && /[cs]ion$/.test(k)) return w.slice(0, -2) + (w.slice(-2) === 'ON' ? 'ÓN' : 'ón');
+    if (k.length >= 5 && w === k && /(?:[^aeiou]|i)on$/.test(k) && !/[wky]|th|sh/.test(k) && /^[a-zñ]+$/.test(k) && !ORTO_INGLES.test(k)) return w.slice(0, -2) + 'ón';   // cordón, balcón, jabón, reunión
+    return w;
+  });
+  l = l.replace(new RegExp(`${ORTO_ANT}(esta|estas)(\\s+)(bien|mal|todo|re|muy|tan|acá|ahí|allá)${ORTO_NO}`, 'gi'), (x, a, s, b) => comoEra(a, a.toLowerCase() === 'esta' ? 'está' : 'estás') + s + b)
+       .replace(new RegExp(`${ORTO_ANT}(cómo|dónde|qué tal|vos)(\\s+)estas${ORTO_NO}`, 'gi'), (x, a, s) => a + s + 'estás');
+  // Mayúscula después de un punto, un ? o un ! (no después de "etc." ni de "…")
+  l = l.replace(/([.?!]+)(\s+)(["“«(*¿¡]?)([a-záéíóúüñ])/g, (x, p, s, q, c, i) => p.includes('..') || p === '.' && ORTO_ABREV.test(l.slice(0, i)) ? x : p + s + q + c.toUpperCase());
+  // "Juan: hola" o "María- hola" → "Juan: Hola"; lo que sigue con "…" queda en minúscula; un link no se toca
+  const capIni = t => /^\s*(…|\.\.\.|https?:|www\.)/i.test(t) ? t : capText(t);
+  const dm = l.match(/^((?:[^\s:\[\]()*"“”·]+(?: [^\s:\[\]()*"“”·]+)?|[^:\[\]()*"“”]{1,90}?·[^:\[\]()*"“”]*?):\s+|[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]*(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]*){0,2}\s*[-–—]\s+)(.*)$/);
+  if (dm) l = dm[1] + capIni(dm[2]);
+  return capIni(l);
+}
+const ortoTxt = s => String(s || '').split('\n').map(ortoLinea).join('\n');
+// Una corrección se usa solo si es chica: mismos renglones, mismas marcas, y las letras casi iguales
+function ortoLev(a, b){
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let p = Array.from({length: b.length + 1}, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const c = [i];
+    for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    p = c;
+  }
+  return p[b.length];
+}
+function ortoParecido(a, b){
+  a = String(a || ''); b = String(b || '');
+  const la = a.split('\n'), lb = b.split('\n');
+  if (!b.trim() || la.length !== lb.length) return false;
+  const marcas = s => ['*', '[', ']', '(', ')'].map(c => s.split(c).length).join();
+  if (marcas(a) !== marcas(b)) return false;
+  return la.every((x, i) => {
+    const p = normTxt(x).replace(/ /g, ''), q = normTxt(lb[i]).replace(/ /g, '');
+    return ortoLev(p, q) <= Math.max(2, Math.round(Math.max(p.length, q.length) * .15));
+  });
+}
+// Todo lo que escribiste en estas escenas (y en el guion): [{o, k}] → o[k] es el texto
+function ortoTextos(g, list){
+  const T = [], add = (o, k) => { if (o && typeof o[k] === 'string' && o[k].trim()) T.push({o, k}); };
+  add(g, 'titulo'); add(g, 'idea');
+  list.forEach(e => { add(e, 'titulo'); add(e, 'lugar'); add(e, 'borrador'); add(e, 'imagen'); e.tomas.forEach(t => { add(t, 'video'); add(t, 'audio'); }); });
+  const usados = new Set(list.flatMap(e => e.tomas.map(t => t.plano)));
+  g.planos.forEach(p => { if (usados.has(p.id)) { add(p, 'det'); add(p, 'lugar'); } });
+  NEC.forEach(n => (g.necesitamos[n.id] || []).forEach(it => add(it, 't')));
+  return T;
+}
+function promptOrto(src){
+  return `Sos corrector de textos en español rioplatense (Argentina). ${NOMBRE} escribe sus guiones rápido, sin tildes y sin revisar. Corregí cada texto:
+- La ortografía y TODAS las tildes (qué, cómo, cuándo, dónde, está, estás, más, también, después, acá, ahí, así, sí, él, tú, día, canción…, y el voseo: tenés, querés, sabés, mirá, vení).
+- Los signos de apertura ¿ y ¡ donde empieza la pregunta o la exclamación.
+- La puntuación (comas, puntos) y las mayúsculas: cada texto y cada oración empiezan con mayúscula, y los nombres propios también.
+No cambies palabras por otras, no cambies el orden ni el estilo, no agregues ni saques nada. Mantené los modismos y las groserías tal cual (che, boludo, re, wacho, dale, chabón…).
+Respetá los saltos de línea (cada texto vuelve con la misma cantidad de renglones), lo que está entre [corchetes] y entre *asteriscos*, los nombres que van antes de los dos puntos ("Juan:", "VO Sergio:", "Música:", "Plano medio 3 · Trípode, fija ·…:"), las marcas, los nombres de marcas y los números.
+Devolvé SOLO un objeto JSON con las mismas claves y cada texto corregido (si ya está bien, devolvelo igual).
+
+${JSON.stringify(src)}`;
+}
+// Devuelve un Map: texto (ya con la corrección propia) → texto corregido por el organizador
+async function ortoIA(textos, models, sig){
+  const uniq = [...new Set(textos.filter(t => normTxt(t)))], out = new Map();
+  if (!uniq.length || !models) return out;
+  const src = Object.fromEntries(uniq.map((t, i) => ['t' + (i + 1), t]));
+  const espera = Math.min(120, 25 + Math.ceil(JSON.stringify(src).length / 300)) * 1000;
+  for (const m of models) {
+    if (sig.aborted) break;
+    const corte = new AbortController(), tm = setTimeout(() => corte.abort(), espera);
+    try {
+      const r = await m.generateContent(promptOrto(src), {signal: AbortSignal.any([sig, corte.signal]), timeout: espera});
+      clearTimeout(tm);
+      const res = parseJSON(r.response.text());
+      uniq.forEach((t, i) => { const c = res['t' + (i + 1)]; if (typeof c === 'string' && c !== t && ortoParecido(t, c)) out.set(t, c); });
+      return out;
+    } catch (err) { clearTimeout(tm); if (sig.aborted) break; }
+  }
+  return out;
+}
+// Aplica las dos correcciones a lo que escribiste (la propia siempre; la del organizador si la hubo)
+function ortoAplica(T, fix){
+  T.forEach(({o, k}) => {
+    const v = o[k], loc = ortoTxt(v), ia = fix && fix.get(loc);
+    const nuevo = ia || (ortoParecido(v, loc) ? loc : v);
+    if (nuevo !== v) o[k] = nuevo;
+  });
+}
 let ORG = null;
 async function organizar(todo){
   const g = cur(); if (!g || ORG) return;
@@ -1063,7 +1198,7 @@ async function organizar(todo){
   const ctrl = new AbortController();
   const my = ORG = {ctrl};
   openBusy(list.length);
-  let res = null, viaIA = false, fallo = '';
+  let res = null, viaIA = false, fallo = '', ortoFix = null;
   const models = await getModels();
   if (!models) fallo = 'No pude conectar con el organizador.';
   if (models && ORG === my) {
@@ -1103,6 +1238,14 @@ async function organizar(todo){
       (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && fix.has(String(x.clave))) x.boceto = fix.get(String(x.clave)); });
     } catch (err) { /* si la revisión falla, quedan los dibujos de la primera vuelta */ }
     if (ORG !== my) return;
+    // La ortografía de todo lo que escribiste (sobre una copia: si cancelás, tu guion queda como estaba)
+    busyMsg('Corrigiendo la ortografía y las tildes…');
+    try {
+      const g2 = clone(g), l2 = list.map(e => byId(g2.escenas, e.id)).filter(Boolean);
+      applyOrg(g2, l2, JSON.parse(JSON.stringify(res)));
+      ortoFix = await ortoIA(ortoTextos(g2, l2).map(({o, k}) => ortoTxt(o[k])), models, ctrl.signal);
+    } catch (err) { /* si falla, queda la corrección propia */ }
+    if (ORG !== my) return;
   }
   const local = organizeLocal(g, list);
   const done = res ? applyOrg(g, list, res) : new Set();
@@ -1111,6 +1254,8 @@ async function organizar(todo){
   personasDe(g).forEach(nm => g.necesitamos.personas.push({id: uid(), t: nm}));
   seguirLugar(g, list);
   lugaresDe(g, list);
+  ortoAplica(ortoTextos(g, list), ortoFix);
+  list.forEach(e => { e.org = hash(e.borrador); e.orgImg = imgH(e); });   // tu texto corregido sigue contando como organizado
   pruneUnused(g); touch(g);
   ORG = null; closeBusy();
   S.view = 'guion'; S.verCliente = false; render(); scrollTo({top: 0});
