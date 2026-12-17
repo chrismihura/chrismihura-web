@@ -775,7 +775,7 @@ function promptFor(g, list){
   return `Sos asistente de ${NOMBRE}, director y editor audiovisual. Él escribe sus guiones a mano alzada, rápido y sin formato. Tu trabajo: entender la historia y ordenar ese borrador en un guion técnico de tomas, listo para grabar, sin cambiar sus ideas.
 
 Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta forma:
-{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0,"plano":"","desde":"","adelante":"","foco":"","detalle":"","mueve":"","igual":0}}],
+{"escenas":[{"clave":"…","titulo":"","lugar":"","ie":"","dn":"","tomas":[{"plano":"","video":"","audio":"","seg":0,"trans":"corte"}],"boceto":{"fondo":"","cosas":[],"gente":[{"nombre":"","pose":""}],"extras":0,"plano":"","desde":"","adelante":"","foco":"","detalle":"","mueve":"","lente":"","igual":0}}],
  "planos":[{"id":"","enc":"","sop":"","mov":"","ang":"","det":"","lugar":""}],
  "necesitamos":{"personas":[],"lugares":[],"objetos":[],"vestuario":[]}}
 
@@ -812,7 +812,7 @@ Reglas:
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
 12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
-13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
+13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿es una cámara normal o un ojo de pez (como una cámara de timbre o una mirilla)? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
 ${BK_VALORES}
 14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"? ¿cada "boceto" tiene sentido con su escena y coincide con su plano: desde dónde está la cámara, qué tan cerca y quién está en foco?
 
@@ -835,7 +835,8 @@ const BK_VALORES = `   - "fondo" (dónde pasa): plaza, calle, playa, campo, casa
    - "adelante": el nombre de quien queda cerca de la cámara, de perfil o de espaldas y desenfocado (ej.: "desde el perfil de Ana" → "Ana"). "" si no hay nadie así.
    - "foco": el nombre de quien está en foco, si el guion lo dice o se entiende. "" si no.
    - "detalle": si "plano" es detalle, qué cosa se ve de cerca (una de "cosas"; "puerta" es el timbre).
-   - "mueve": "" si la cámara está quieta; der o izq si se mueve de costado o acompaña a alguien; acerca o aleja si se acerca o se aleja.`;
+   - "mueve": "" si la cámara está quieta; der o izq si se mueve de costado o acompaña a alguien; acerca o aleja si se acerca o se aleja.
+   - "lente": "ojo" si la cámara es un ojo de pez (una cámara de timbre o de portero, una mirilla, una cámara de seguridad: la imagen redonda y curvada, con la persona muy cerca); "" si es una cámara normal.`;
 /* Segunda vuelta: el organizador mira cada dibujo que hizo (como imagen) y corrige el que no tiene sentido */
 function promptRevision(g, items){
   const NP = nombresPlanos(g);
@@ -848,9 +849,9 @@ function promptRevision(g, items){
       + (p ? `Plano principal: ${planoLinea(NP.get(p.id) || '')}${p.det ? ` — ${p.det}` : ''}${planoTxt(p).ang ? ` — ${planoTxt(p).ang}` : ''}\n` : '')
       + `Lo que pasa: ${pasa || '—'}\nBoceto actual: ${JSON.stringify(e.boceto)}`;
   }).join('\n\n');
-  return `Sos asistente de ${NOMBRE}, director audiovisual. Ya ordenaste su guion y armaste un boceto por escena: un dibujo simple de lo que ve la cámara, para que el cliente entienda la escena. Ahora revisalos. Abajo van los dibujos, en el mismo orden que esta lista. En cada dibujo, el nombre de cada persona está escrito en rojo arriba de su cabeza; la que se ve con trazo grueso y borroso está adelante, cerca de la cámara, desenfocada. Las flechas amarillas indican que la cámara se mueve.
+  return `Sos asistente de ${NOMBRE}, director audiovisual. Ya ordenaste su guion y armaste un boceto por escena: un dibujo simple de lo que ve la cámara, para que el cliente entienda la escena. Ahora revisalos. Abajo van los dibujos, en el mismo orden que esta lista. En cada dibujo, el nombre de cada persona está escrito en rojo arriba de su cabeza; la que se ve con trazo grueso y borroso está adelante, cerca de la cámara, desenfocada. Las flechas amarillas indican que la cámara se mueve. Si el dibujo es redondo, con las esquinas rayadas y las líneas curvadas, es un lente ojo de pez (como una cámara de timbre).
 
-Mirá cada dibujo y comparalo con su escena: ¿el lugar es el correcto? ¿están las personas que tienen que estar, haciendo lo que hacen? ¿la cámara está donde dice el plano (de frente, de perfil, sobre el hombro de alguien, desde atrás, desde arriba)? ¿qué tan cerca (amplio, medio, primer plano, detalle)? ¿quién está en foco? ¿tiene sentido con la historia? Si el autor escribió una "Imagen", el dibujo tiene que coincidir con eso.
+Mirá cada dibujo y comparalo con su escena: ¿el lugar es el correcto? ¿están las personas que tienen que estar, haciendo lo que hacen? ¿la cámara está donde dice el plano (de frente, de perfil, sobre el hombro de alguien, desde atrás, desde arriba)? ¿qué tan cerca (amplio, medio, primer plano, detalle)? ¿es un ojo de pez (cámara de timbre, mirilla) o una cámara normal? ¿quién está en foco? ¿tiene sentido con la historia? Si el autor escribió una "Imagen", el dibujo tiene que coincidir con eso.
 
 Si un dibujo está bien, devolvé "ok": true. Si algo no coincide, devolvé "ok": false, el "motivo" en pocas palabras y el "boceto" corregido entero, con los mismos campos y solo estos valores:
 ${BK_VALORES}
@@ -1467,11 +1468,27 @@ function hojaHTML(g, e, i){
       <textarea class="borrador" data-bind="e:${e.id}:borrador" placeholder="${esc(ph)}" spellcheck="true" aria-label="Texto de la escena ${i + 1}">${esc(e.borrador)}</textarea>
       <aside class="hoja__img bk-${fmtBk(g.formato)}">
         <label class="lbl" for="img-${e.id}">Imagen</label>
-        ${e.tomas.length || e.bkIgual ? bocetoHTML(g, e, {mini: true}) : ''}
+        ${bkMiniDe(g, e)}
         <textarea class="hoja__ii" id="img-${e.id}" rows="3" data-bind="e:${e.id}:imagen" spellcheck="true" placeholder="${i === 0 ? 'Cómo te imaginás el dibujo. Ej.: Dos chicos sentados en un banco de plaza, de perfil.' : 'Ej.: Igual a la escena 1.'}" aria-label="Imagen de la escena ${i + 1}: cómo querés el dibujo">${esc(e.imagen || '')}</textarea>
       </aside>
     </div>
   </section>`;
+}
+// El dibujito de la escena en Escribir: aparece apenas hay algo para dibujar (organizada o con su Imagen escrita)
+const bkMiniDe = (g, e) => e.tomas.length || e.bkIgual || String(e.imagen || '').trim() ? bocetoHTML(g, e, {mini: true}) : '';
+// Mientras escribís la Imagen, los dibujitos se rehacen solos: ves al instante lo que entendió, sin organizar
+let BKV = 0;
+function bkVivo(){
+  clearTimeout(BKV);
+  BKV = setTimeout(() => {
+    const g = cur(); if (!g) return;
+    g.escenas.forEach(e => {
+      const a = $(`.hoja[data-esc="${e.id}"] .hoja__img`); if (!a) return;
+      const html = bkMiniDe(g, e), old = $('.bk', a);
+      if (html) { if (old) old.outerHTML = html; else $('.lbl', a).insertAdjacentHTML('afterend', html); }
+      else if (old) old.remove();
+    });
+  }, 250);
 }
 function ayudaHTML(){
   return `<details class="ayuda"><summary>¿Cómo escribo?</summary>
@@ -1484,7 +1501,7 @@ function ayudaHTML(){
       <li><code>*importante*</code><span>Resaltado.</span></li>
       <li><code>Música: · SFX: · Texto:</code><span>Música, sonidos y textos en pantalla.</span></li>
       <li><code>Plano A: …</code><span>Volver a un plano que ya usaste.</span></li>
-      <li><code>Imagen</code><span>Cómo querés el dibujo de la escena. «Igual a la escena 1» repite ese dibujo.</span></li>
+      <li><code>Imagen</code><span>Cómo querés el dibujo de la escena. Se dibuja al instante y lo que escribas ahí manda. Entiende: plano amplio, plano medio, primer plano, detalle · de frente, de perfil, sobre el hombro de…, de espaldas, desde arriba · ojo de pez (cámara de timbre) · la cámara se acerca, se aleja o acompaña. «Igual a la escena 1» repite ese dibujo.</span></li>
       <li><span class="ayuda__blank">Línea en blanco</span><span>Separa una toma de la otra.</span></li>
     </ul></details>`;
 }
@@ -1643,6 +1660,9 @@ const BK_PLANO = {amplio: 'amplio', general: 'amplio', 'plano amplio': 'amplio',
 const BK_DESDE = {frente: 'frente', 'de frente': 'frente', perfil: 'perfil', 'de perfil': 'perfil', hombro: 'hombro', 'sobre el hombro': 'hombro',
   atras: 'atras', 'desde atras': 'atras', espalda: 'atras', 'de espaldas': 'atras', arriba: 'arriba', 'desde arriba': 'arriba', cenital: 'arriba'};
 const BK_MUEVE = ['izq', 'der', 'acerca', 'aleja'];
+// Lente ojo de pez: una cámara de timbre o de portero, una mirilla, una cámara de seguridad (en texto sin tildes)
+const BK_OJO = /\b(ojos? de pez|fish ?eye|mirilla|video ?portero|portero (electrico|visor)|camaras? de seguridad|cctv)\b|\bcamara (?:como |tipo |de |del |estilo |modo |en el |en la |al |pegada al )?(?:si fuera |si fuese )?(?:un |una |el |la )?timbre\b|\btimbre (?:con|de) camara\b|\b(?:vista|pov|punto de vista|desde) (?:de |del )?(?:un |el )?timbre\b/;
+const BK_OJO_NO = /\b(sin|no es|nada de) (ojo de pez|fish ?eye|lente ojo de pez)\b|\blente normal\b/;
 const BK_ANCLA = ['banco', 'sillon', 'cama', 'mesa', 'escritorio', 'barra', 'mostrador'];
 const BK_MANO = ['celular', 'copa', 'taza', 'botella', 'papel', 'regalo', 'caja', 'bolsa', 'microfono'];
 const BK_PARED = ['ventana', 'cuadro', 'tele'];
@@ -1693,7 +1713,7 @@ function limpiaBoceto(x){
   };
   const b = {fondo, cosas, gente, extras, plano: bkUno(x.plano, BK_PLANO) || 'amplio', desde: bkUno(x.desde, BK_DESDE) || 'frente',
     adelante: quien(x.adelante), foco: quien(x.foco), detalle: COSAS.includes(kNom(x.detalle)) ? kNom(x.detalle) : '',
-    mueve: BK_MUEVE.includes(kNom(x.mueve)) ? kNom(x.mueve) : ''};
+    mueve: BK_MUEVE.includes(kNom(x.mueve)) ? kNom(x.mueve) : '', lente: /^(ojo|ojo de pez|fisheye|fish eye|timbre|mirilla)$/.test(kNom(x.lente)) ? 'ojo' : ''};
   if (b.foco === b.adelante) b.foco = '';
   if (gente.length < 2) b.adelante = '';
   return b;
@@ -1729,18 +1749,58 @@ function camAuto(g, e, nombres){
   const desde = ang === 'cenital' || /\b(cenital|desde arriba|vista de arriba)\b/.test(txt) ? 'arriba'
     : enc === 'sh' || /\bhombros?\b/.test(txt) ? 'hombro' : /\bperfil\b/.test(txt) ? 'perfil'
     : /\b(de espaldas|desde atras|por detras|de atras)\b/.test(txt) ? 'atras' : 'frente';
+  const {adelante, foco} = bkQuien(txt, nombres);
+  const mov = p ? p.mov : '';
+  const mueve = mov === 'zoom' ? 'acerca' : bkMueveDe(txt) || (['trav', 'seg', 'paneo', 'orbital'].includes(mov) || /\ben movimiento\b/.test(txt) ? 'der' : '');
+  return {plano, desde, adelante: adelante !== foco ? adelante : '', foco, detalle: '', mueve, lente: BK_OJO.test(txt) && !BK_OJO_NO.test(txt) ? 'ojo' : ''};
+}
+// Quién queda adelante (de perfil, de espaldas o desenfocado, cerca de la cámara) y quién está en foco
+function bkQuien(txt, nombres){
   let adelante = '', foco = '';
   nombres.forEach(n => {
     const q = reEsc(normTxt(n)); if (!q) return;
     if (!adelante && new RegExp(`\\b(perfil|hombros?|espaldas?|nuca) de(l| la)? ${q}\\b|\\bdesenfoc\\w*( a| al| de| del)?( la| el)? ${q}\\b|\\b${q} (desenfocad\\w*|fuera de foco|de espaldas)\\b`).test(txt)) adelante = n;
     if (!foco && new RegExp(`(^| )(foco|enfoque|enfocad\\w*|enfoca|enfocamos)( en| a| sobre)?( la| el)? ${q}\\b|\\b${q} (en foco|enfocad\\w*)\\b`).test(txt)) foco = n;
   });
-  const mov = p ? p.mov : '';
-  const mueve = mov === 'zoom' || /\b(se acerca|acercamiento|zoom in|push in)\b/.test(txt) ? 'acerca' : /\b(se aleja|alejamiento|zoom out)\b/.test(txt) ? 'aleja'
-    : /\bhacia la izquierda\b/.test(txt) ? 'izq'
-    : ['trav', 'seg', 'paneo', 'orbital'].includes(mov) || /\b(camara en movimiento|en movimiento|travell?ing|seguimiento|la camara (se mueve|acompana|sigue))\b/.test(txt) ? 'der' : '';
-  return {plano, desde, adelante: adelante !== foco ? adelante : '', foco, detalle: '', mueve};
+  return {adelante, foco};
 }
+// Si la cámara se mueve. "Anita se acerca a la cámara" es ella la que se mueve: la cámara se acerca solo si lo dice
+function bkMueveDe(t){
+  return /\b(camara (\w+ )?se acerca|acercamiento|zoom in|push in)\b/.test(t) ? 'acerca' : /\b(camara (\w+ )?se aleja|alejamiento|zoom out)\b/.test(t) ? 'aleja'
+    : /\b(camara|paneo|se mueve|movimiento) (\w+ ){0,3}hacia la izquierda\b/.test(t) ? 'izq'
+    : /\b(camara en movimiento|travell?ing|seguimiento|la camara (se mueve|acompana|sigue))\b/.test(t) ? 'der' : '';
+}
+/* Lo que escribiste manda. Si la "Imagen" dice la cámara (qué tan cerca, desde dónde, si se mueve), el lugar
+   o quién queda adelante, el dibujo lo respeta siempre, aunque el organizador haya entendido otra cosa; y se
+   ve al instante, sin organizar de nuevo. El ojo de pez vale también si lo dice el nombre de la escena o su plano. */
+function bkPide(g, e, b){
+  const img = normTxt(e.imagen), o = {};
+  const det = e.tomas.map(t => { const p = byId(g.planos, t.plano); return p ? p.det : ''; }).join('\n');
+  const todo = normTxt([e.imagen, e.titulo, camEscena(e), det].join('\n'));
+  if (BK_OJO.test(todo) && !BK_OJO_NO.test(img)) o.lente = 'ojo';
+  else if (BK_OJO_NO.test(img)) o.lente = '';
+  if (!img) return o;
+  const plano = /\b(detalle|inserto|macro)\b/.test(img) ? 'detalle'
+    : /\b(primer plano|primerisimo|close ?up|muy cerca|bien cerca|pegad[oa] a la camara)\b/.test(img) ? 'primer'
+    : /\b(plano medio|de la cintura)\b/.test(img) ? 'medio'
+    : /\b(plano (amplio|general|abierto|entero)|cuerpo entero|de lejos)\b/.test(img) ? 'amplio' : '';
+  if (plano) o.plano = plano;
+  const desde = /\b(cenital|desde arriba|vista de arriba|vista aerea|desde el techo)\b/.test(img) ? 'arriba'
+    : /\bhombros?\b/.test(img) ? 'hombro' : /\bperfil(es)?\b/.test(img) ? 'perfil'
+    : /\b(de espaldas?|desde atras|por detras|de atras)\b/.test(img) ? 'atras'
+    : /\b(de frente|a camara|mirando a (la )?camara)\b/.test(img) ? 'frente' : '';
+  if (desde) o.desde = desde;
+  const mueve = bkMueveDe(img);
+  if (mueve) o.mueve = mueve; else if (/\b(camara (fija|quieta)|en tripode|sin movimiento)\b/.test(img)) o.mueve = '';
+  const fondo = pick(KW_FONDO, img); if (fondo) o.fondo = fondo;
+  const q = bkQuien(img, (b ? b.gente : []).map(x => x.n).filter(Boolean));
+  if (q.adelante) o.adelante = q.adelante;
+  if (q.foco) o.foco = q.foco;
+  return o;
+}
+// Con ojo de pez (cámara de timbre), alguien solo queda pegado a la cámara: de la cintura para arriba
+const bkOjoCerca = (b, img) => b.lente === 'ojo' && b.plano === 'amplio' && b.gente.length === 1
+  && !/\b(plano (amplio|general|abierto|entero)|cuerpo entero|de lejos)\b/.test(img) ? Object.assign(b, {plano: 'medio'}) : b;
 const BK_NUM = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, pareja: 2};
 function bocetoAuto(g, e){
   const tv = e.tomas.length ? e.tomas.map(vaDe) : pasosCli(e);
@@ -2279,16 +2339,136 @@ function bkMueve(m, W, H){
   });
   return `<path class="h" d="${d}"/><path class="mva" d="${d}"/>`;
 }
-let BKN = 0;
-function bocetoSVG(g, b, noche, o = {}){
-  const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'];
-  const id = 'bk' + (++BKN), n = b.gente.length;
+/* Lente ojo de pez (cámara de timbre, mirilla, cámara de seguridad). La escena se dibuja más grande y se
+   curva adentro de un círculo: lo del centro se agranda (la persona pegada a la cámara), lo de los bordes
+   se achica y las rectas se doblan hacia afuera. Las esquinas, fuera del círculo, quedan rayadas (oscuras). */
+const BK_OJO_K = 1.45, BK_OJO_A = 1.6;   // cuánto más se ve que con una cámara normal, y cuánto se curva
+function bkOjoMapa(W, H, W0, H0){
+  const R = Math.hypot(W, H) / 2 * .8, rc = Math.max(W0, H0) / 2, th = Math.tanh(BK_OJO_A);
+  return {R, cx: W / 2, cy: H / 2, f: (x, y) => {
+    const dx = x - W0 / 2, dy = y - H0 / 2, d = Math.hypot(dx, dy);
+    if (d < 1e-6) return [W / 2, H / 2];
+    const k = R * Math.tanh(BK_OJO_A * d / rc) / th / d;
+    return [W / 2 + dx * k, H / 2 + dy * k];
+  }};
+}
+// Un arco de un trazo SVG, en puntos
+function bkArco(x1, y1, rx, ry, phi, fa, fs, x2, y2, paso){
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  if (!rx || !ry) return [[x2, y2]];
+  const cp = Math.cos(phi), sp = Math.sin(phi), dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const xp = cp * dx + sp * dy, yp = -sp * dx + cp * dy, L = xp * xp / (rx * rx) + yp * yp / (ry * ry);
+  if (L > 1) { rx *= Math.sqrt(L); ry *= Math.sqrt(L); }
+  const den = rx * rx * yp * yp + ry * ry * xp * xp;
+  let co = den ? Math.sqrt(Math.max(0, (rx * rx * ry * ry - den) / den)) : 0;
+  if (fa === fs) co = -co;
+  const cxp = co * rx * yp / ry, cyp = -co * ry * xp / rx;
+  const cx = cp * cxp - sp * cyp + (x1 + x2) / 2, cy = sp * cxp + cp * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const ux = (xp - cxp) / rx, uy = (yp - cyp) / ry, t1 = ang(1, 0, ux, uy);
+  let dt = ang(ux, uy, (-xp - cxp) / rx, (-yp - cyp) / ry);
+  if (!fs && dt > 0) dt -= 2 * Math.PI; else if (fs && dt < 0) dt += 2 * Math.PI;
+  const m = Math.max(2, Math.ceil(Math.abs(dt) * Math.max(rx, ry) / paso)), out = [];
+  for (let k = 1; k <= m; k++) { const t = t1 + dt * k / m, ex = rx * Math.cos(t), ey = ry * Math.sin(t); out.push([cp * ex - sp * ey + cx, sp * ex + cp * ey + cy]); }
+  return out;
+}
+// Un trazo SVG pasado a puntos (rectas, curvas y arcos en tramitos), movido con P y vuelto a escribir
+function bkCurvaD(d, P, paso){
+  const tk = String(d).match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
+  const subs = [];
+  let s = null, i = 0, c = '', x = 0, y = 0, x0 = 0, y0 = 0, px = 0, py = 0, pc = '';
+  const num = () => +tk[i++] || 0;
+  const nuevo = () => { if (!s || s.z) { s = {p: [[x, y]], z: false}; subs.push(s); } };
+  const linea = (x1, y1) => { nuevo(); const m = Math.max(1, Math.ceil(Math.hypot(x1 - x, y1 - y) / paso)); for (let k = 1; k <= m; k++) s.p.push([x + (x1 - x) * k / m, y + (y1 - y) * k / m]); x = x1; y = y1; };
+  const curva = Q => {
+    nuevo(); const A = [[x, y], ...Q]; let L = 0;
+    for (let k = 1; k < A.length; k++) L += Math.hypot(A[k][0] - A[k - 1][0], A[k][1] - A[k - 1][1]);
+    const m = Math.max(2, Math.ceil(L / paso));
+    for (let k = 1; k <= m; k++) {
+      const t = k / m, u = 1 - t;
+      s.p.push(A.length === 3 ? [u * u * A[0][0] + 2 * u * t * A[1][0] + t * t * A[2][0], u * u * A[0][1] + 2 * u * t * A[1][1] + t * t * A[2][1]]
+        : [u * u * u * A[0][0] + 3 * u * u * t * A[1][0] + 3 * u * t * t * A[2][0] + t * t * t * A[3][0], u * u * u * A[0][1] + 3 * u * u * t * A[1][1] + 3 * u * t * t * A[2][1] + t * t * t * A[3][1]]);
+    }
+    [x, y] = A[A.length - 1];
+  };
+  while (i < tk.length) {
+    if (/^[A-Za-z]$/.test(tk[i])) c = tk[i++]; else if (!c) { i++; continue; }
+    const C = c.toUpperCase(), ox = c === C ? 0 : x, oy = c === C ? 0 : y;
+    if (C === 'M') { x = x0 = num() + ox; y = y0 = num() + oy; s = {p: [[x, y]], z: false}; subs.push(s); c = c === 'm' ? 'l' : 'L'; pc = 'M'; continue; }
+    if (C === 'Z') { if (s && !s.z) { if (x !== x0 || y !== y0) linea(x0, y0); s.z = true; } x = x0; y = y0; pc = 'Z'; continue; }
+    if (C === 'L') linea(num() + ox, num() + oy);
+    else if (C === 'H') linea(num() + ox, y);
+    else if (C === 'V') linea(x, num() + oy);
+    else if (C === 'Q' || C === 'T') {
+      const q = C === 'Q' ? [num() + ox, num() + oy] : pc === 'Q' ? [2 * x - px, 2 * y - py] : [x, y], e = [num() + ox, num() + oy];
+      [px, py] = q; curva([q, e]); pc = 'Q'; continue;
+    } else if (C === 'C' || C === 'S') {
+      const c1 = C === 'C' ? [num() + ox, num() + oy] : pc === 'C' ? [2 * x - px, 2 * y - py] : [x, y], c2 = [num() + ox, num() + oy], e = [num() + ox, num() + oy];
+      [px, py] = c2; curva([c1, c2, e]); pc = 'C'; continue;
+    } else if (C === 'A') {
+      const rx = num(), ry = num(), ph = num(), fa = num(), fs = num(), ex = num() + ox, ey = num() + oy;
+      nuevo(); bkArco(x, y, rx, ry, ph * Math.PI / 180, fa, fs, ex, ey, paso).forEach(q => s.p.push(q)); x = ex; y = ey;
+    } else { i++; continue; }
+    pc = C;
+  }
+  return subs.filter(q => q.p.length > 1).map(q => 'M' + q.p.map(([a, b]) => { const [u, v] = P(a, b); return r1(u) + ' ' + r1(v); }).join('L') + (q.z ? 'Z' : '')).join('');
+}
+// Todo el dibujo curvado con F: cada trazo y cada círculo, teniendo en cuenta los grupos movidos o girados
+function bkCurvar(svg, F, paso){
+  const st = [[1, 0, 0, 1, 0, 0]];
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  const trDe = t => {
+    let M = [1, 0, 0, 1, 0, 0];
+    for (const [, f, a] of t.matchAll(/(translate|rotate|scale)\(([^)]*)\)/g)) {
+      const v = a.split(/[\s,]+/).filter(Boolean).map(Number);
+      if (f === 'translate') M = mul(M, [1, 0, 0, 1, v[0] || 0, v[1] || 0]);
+      else if (f === 'scale') M = mul(M, [v[0], 0, 0, v.length > 1 ? v[1] : v[0], 0, 0]);
+      else { const r = (v[0] || 0) * Math.PI / 180; M = mul(M, [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]); }
+    }
+    return M;
+  };
+  return svg.replace(/<(\/?)(g|path|circle)\b([^>]*?)(\/?)>/g, (all, cierra, tag, at) => {
+    if (tag === 'g') {
+      if (cierra) { if (st.length > 1) st.pop(); return all; }
+      const t = at.match(/\stransform="([^"]*)"/), M = st[st.length - 1];
+      st.push(t ? mul(M, trDe(t[1])) : M);
+      return t ? `<g${at.replace(t[0], '')}>` : all;
+    }
+    const M = st[st.length - 1], P = (a, b) => F(M[0] * a + M[2] * b + M[4], M[1] * a + M[3] * b + M[5]);
+    if (tag === 'circle') {
+      const v = k => +((at.match(new RegExp(`\\s${k}="([^"]*)"`)) || [])[1] || 0);
+      return `<path${at.replace(/\s(cx|cy|r)="[^"]*"/g, '')} d="${bkCurvaD(bkC(v('cx'), v('cy'), v('r')), P, paso)}"/>`;
+    }
+    return all.replace(/\sd="([^"]*)"/, (_, d) => ` d="${bkCurvaD(d, P, paso)}"`);
+  });
+}
+// La composición de siempre (amplio, medio, primer plano, detalle, sobre el hombro, desde arriba)
+function bkComponer(b, W, H, noche, id){
+  const n = b.gente.length;
   let r = null;
   if (b.desde === 'arriba') r = bkCenital(b, W, H);
   else if (b.plano === 'detalle') r = bkDetalle(b, W, H, noche, id);
   if (!r && n >= 2 && (b.adelante || b.desde === 'hombro' || b.desde === 'perfil' && b.plano !== 'amplio')) r = bkHombro(b, W, H, noche, id);
   if (!r && b.plano !== 'amplio') r = bkCerca(b, W, H, noche, id);
   if (!r) r = bkAmplio(b, W, H, noche, id);
+  return r;
+}
+let BKN = 0;
+function bocetoSVG(g, b, noche, o = {}){
+  const [W, H] = BK_DIM[g.formato] || BK_DIM['9:16'];
+  const id = 'bk' + (++BKN);
+  let r, defs = '';
+  if (b.lente === 'ojo') {
+    // Con ojo de pez no hay detalle de una cosa sola: la persona, pegada a la cámara
+    const bo = b.plano === 'detalle' && b.gente.length ? Object.assign({}, b, {plano: 'primer'}) : b;
+    const W0 = W * BK_OJO_K, H0 = H * BK_OJO_K, O = bkOjoMapa(W, H, W0, H0), r0 = bkComponer(bo, W0, H0, noche, id);
+    const circ = bkC(O.cx, O.cy, O.R), sp = Math.min(W, H) / 34;
+    let rayas = '';
+    for (let t = sp / 2; t < W + H; t += sp) rayas += bkL([t, 0], [t - H, H]);
+    r = {s: `<g clip-path="url(#${id}-o)">${bkCurvar(r0.s, O.f, 3)}</g><g class="vg" clip-path="url(#${id}-v)"><path d="${rayas}"/></g><path class="ojo" d="${circ}"/>`,
+      et: r0.et.map(([x, y, t]) => [...O.f(x, y), t])};
+    defs = `<clipPath id="${id}-o"><path d="${circ}"/></clipPath><clipPath id="${id}-v"><path clip-rule="evenodd" d="M0 0H${W}V${H}H0Z${circ}"/></clipPath>`;
+  } else r = bkComponer(b, W, H, noche, id);
   const m = Math.min(W, H);
   // Con o.etiquetas, el nombre arriba de cada persona: para que el organizador revise el dibujo
   let et = '';
@@ -2298,7 +2478,7 @@ function bocetoSVG(g, b, noche, o = {}){
     et = L.map(l => `<text class="et" x="${r1(l.x)}" y="${r1(l.y)}" text-anchor="middle">${esc(l.t)}</text>`).join('');
   }
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Boceto de la escena"><defs><filter id="${id}-d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${r1(m / 110)}"/></filter>`
-    + `<filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${r1(m / 260)}"/></filter></defs>${r.s}${bkMueve(b.mueve, W, H)}${et}</svg>`;
+    + `<filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="${r1(m / 260)}"/></filter>${defs}</defs>${r.s}${bkMueve(b.mueve, W, H)}${et}</svg>`;
 }
 // "Igual a la escena 1": el dibujo es el de esa escena
 function bkRef(g, e){
@@ -2307,12 +2487,20 @@ function bkRef(g, e){
   for (let k = 0; k < 4 && r.bkIgual; k++) { const x = byId(g.escenas, r.bkIgual); if (!x || x === r || x === e) break; r = x; }
   return r;
 }
+const BK_ADENTRO = ['casa', 'oficina', 'cocina', 'bar', 'local'];
+const BK_SOLO_ADENTRO = ['cuadro', 'tele', 'lampara', 'heladera', 'estante', 'cama', 'sillon', 'escritorio'];
 function bkDe(g, e){
-  const r = bkRef(g, e), b = limpiaBoceto(r.boceto);
-  if (!b) return bocetoAuto(g, r);
+  const r = bkRef(g, e);
+  let b = limpiaBoceto(r.boceto);
+  if (!b) b = bocetoAuto(g, r);
   // Dibujos de antes, sin cámara: la cámara sale del plano de la escena
-  if (r.boceto.plano == null) Object.assign(b, camAuto(g, r, b.gente.map(p => p.n).filter(Boolean)));
-  return b;
+  else if (r.boceto.plano == null) Object.assign(b, camAuto(g, r, b.gente.map(p => p.n).filter(Boolean)));
+  if (!b) return null;
+  // Una escena en exterior pasa afuera: en la vereda, no en el living (salvo que tu Imagen diga otra cosa)
+  if (r.ie === 'EXT' && BK_ADENTRO.includes(b.fondo) && !pick(KW_FONDO, normTxt(r.imagen))) {
+    b.fondo = 'calle'; b.cosas = b.cosas.filter(c => !BK_SOLO_ADENTRO.includes(c));
+  }
+  return bkOjoCerca(Object.assign(b, bkPide(g, r, b)), normTxt(r.imagen));
 }
 const fmtBk = f => f === '16:9' ? 'h' : f === '9:16' ? 'v' : 's';
 function bocetoHTML(g, e, o = {}){
@@ -2328,7 +2516,7 @@ function bocetoHTML(g, e, o = {}){
 // El dibujo como imagen (fondo blanco, con los nombres), para que el organizador lo mire y diga si tiene sentido
 const BK_CSS_PNG = 'svg{fill:none;stroke:#111;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.k{fill:#fff}.o{fill:#111;stroke:none}.h{stroke:#fff;stroke-width:5}'
   + '.h2{stroke:#fff;stroke-width:3.5}.f{opacity:.45}.f .t2{opacity:.6}.f .luz{fill:#c90;stroke:none}.f .haz{stroke-dasharray:2 4}.pa{opacity:.6}.s{opacity:.8}.x{opacity:.45}'
-  + '.dz{opacity:.6}.dz path,.dz circle{stroke-width:2.6}.mva{stroke:#c90;stroke-width:2}.et{fill:#d00;stroke:#fff;stroke-width:3;paint-order:stroke;font:700 11px sans-serif}';
+  + '.dz{opacity:.6}.dz path,.dz circle{stroke-width:2.6}.mva{stroke:#c90;stroke-width:2}.et{fill:#d00;stroke:#fff;stroke-width:3;paint-order:stroke;font:700 11px sans-serif}.vg{opacity:.4}.ojo{stroke-width:2.2}';
 function bkPNG(g, e){
   return new Promise(res => {
     try {
@@ -2676,7 +2864,7 @@ function setBind(path, val){
     const [k, a, b, c] = path.split(':');
     if (k === 'e') {
       const e = byId(g.escenas, a);
-      if (e) { e[b] = val; if (b === 'imagen') igualDeImagen(g, e); if (b === 'borrador' || b === 'imagen') refreshEstado(e); }
+      if (e) { e[b] = val; if (b === 'imagen') igualDeImagen(g, e); if (b === 'imagen' || b === 'titulo') bkVivo(); if (b === 'borrador' || b === 'imagen') refreshEstado(e); }
     }
     else if (k === 't') {
       const e = byId(g.escenas, a), t = e && byId(e.tomas, b);
@@ -2975,7 +3163,8 @@ async function unpack(s){
 function slim(g){
   const c = clone(g); delete c.links;
   // Tu "Imagen" no viaja en el link: el dibujo que armó con ella va ya hecho, así el cliente ve lo mismo que vos
-  c.escenas.forEach(e => { if (String(e.imagen || '').trim() && !e.boceto && !e.bkIgual) { const b = bocetoAuto(c, e); if (b) e.boceto = b; } });
+  // (con lo que pediste en la Imagen ya aplicado: la cámara, el ojo de pez, el lugar)
+  c.escenas.forEach(e => { if (String(e.imagen || '').trim() && !e.bkIgual) { const b = bkDe(c, e); if (b) e.boceto = b; } });
   c.escenas.forEach(e => { delete e.borrador; delete e.org; delete e.imagen; delete e.orgImg; delete e.bkIgualTxt; e.tomas.forEach(t => { if (!t.dur) delete t.dur; if (t.trans === 'corte') delete t.trans; }); });
   return c;
 }

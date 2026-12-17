@@ -1242,6 +1242,8 @@ button.rt__in{cursor:pointer}
 .bk .dz{opacity:.6}
 .bk .dz path,.bk .dz circle{stroke-width:2.6}
 .bk .mva{stroke:var(--acc);stroke-width:2}
+.bk .vg{opacity:.35}
+.bk .ojo{stroke-width:2}
 /* Chiquito (Rodaje y Escribir): las líneas no se afinan al achicarse */
 .bk--mini .bk__fr{border-radius:8px}
 .bk--mini svg *{vector-effect:non-scaling-stroke}
@@ -1250,6 +1252,8 @@ button.rt__in{cursor:pointer}
 .bk--mini .h2{stroke-width:2}
 .bk--mini .dz path,.bk--mini .dz circle{stroke-width:1.6}
 .bk--mini .mva{stroke-width:1.4}
+.bk--mini .ojo{stroke-width:1.4}
+.bk--mini .vg{opacity:.5}
 .rs__head--bk{justify-content:flex-start}
 .rs__head--bk>.bk{flex:none;width:var(--mw);margin-top:2px}
 .rs__head--bk>.rs__t{flex:1}
