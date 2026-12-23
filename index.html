@@ -101,9 +101,12 @@ main,header,footer{position:relative;z-index:1}
 
 /* ---------- Hero: the videoclip seen through a camera viewfinder ---------- */
 .hero{position:relative;min-height:100svh;display:grid;grid-template-rows:1fr auto;padding:110px var(--margin) 84px;overflow:hidden;isolation:isolate}
-.hero__reel{position:absolute;inset:0;z-index:-1;background:#000 url("assets/video/la-maldicion-portada.jpg") 50% 40% / cover no-repeat}
+/* while the video loads: its own first frame, out of focus, so nothing looks frozen */
+.hero__reel{position:absolute;inset:0;z-index:-1;background:#000 url("data:image/jpeg;base64,/9j//gAPTGF2YzYzLjEuMTAyAP/bAEMACAwMDgwOEBAQEBAQExITFBQUExMTExQUFBUVFRkZGRUVFRQUFRUYGBkZGxwbGhoZGhwcHh4eJCQiIioqKzMzPv/EAGoAAAMBAQAAAAAAAAAAAAAAAAUGBAcCAQEBAQEAAAAAAAAAAAAAAAACAwAEEAABAwMDBAIDAQAAAAAAAAABAgMABBEhBUESEzFRFCKBBjJikREBAQEBAQEBAAAAAAAAAAAAAQARIUECIv/AABEIACAAMAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AEjUHW6h4rbRwB2gzpqtexmqV34766UFAv5kzjbPQQ0WrKHdVptymrZ02ypeACYeoLUzwU4DYGNekUzAquKz8bY2zLdVaowstp85O8L0yRLes6t7tm0X4iJDrK27FQIvkQ45SkL+IUfqFVUZdbQXTx23vaE/OEutqmpaiCgoR3mbON1TxwsQO7Wur3M5ar3EdzKZbky0jD1OoqWq5AuIYshhovugKWrAvmLLdb1OZ/iULceeoyON0hWD4j8p+xBnq1P6W+pNUsVIwQYuU1eukWLHfMOK15xSicf5Od+cbpHS/9k=") 50% 40% / cover no-repeat}
+/* only if the phone blocks autoplay (low power mode) */
+.hero__reel.is-still{background-image:url("assets/video/la-maldicion-portada.jpg")}
 .hero__reel video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;opacity:0;transform:scale(1.08);will-change:transform}
-.hero__reel video.is-on{opacity:1;transition:opacity .8s}
+.hero__reel video.is-on{opacity:1;transition:opacity .6s ease}
 .hero__shade{position:absolute;inset:0;background:rgba(20,14,0,.62);
   -webkit-mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),rgba(0,0,0,.35),rgba(0,0,0,.55) 45%,#000 100%);
   mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),rgba(0,0,0,.35),rgba(0,0,0,.55) 45%,#000 100%)}
@@ -659,7 +662,7 @@ main,header,footer{position:relative;z-index:1}
   <!-- HERO -->
   <section class="hero" aria-labelledby="hero-title">
     <div class="hero__reel" aria-hidden="true">
-      <video muted playsinline loop preload="none" data-src="hero-maldicion.mp4"></video>
+      <video src="assets/video/hero-maldicion.mp4" autoplay muted playsinline loop preload="auto" disablepictureinpicture></video>
       <div class="hero__shade"></div>
     </div>
     <div class="vf" aria-hidden="true">
@@ -1026,7 +1029,7 @@ main,header,footer{position:relative;z-index:1}
       ${tag ? `<span class="rail__tag">${tag}</span>` : ''}
       <button class="clip__btn" type="button" data-n="${n}" aria-label="Reproducir: ${strip(cap)} (${fmt(dur)})">
         <span class="clip__frame">
-          <img src="${dir}${poster}.jpg" alt="" ${tag ? '' : 'loading="lazy" '}draggable="false">
+          <img data-late="${dir}${poster}.jpg" alt="" ${tag ? '' : 'loading="lazy" '}draggable="false">
           <video muted playsinline loop preload="none" data-src="${dir}${mp4}.mp4"></video>
           <span class="clip__play">${playIcon}</span>
           <span class="clip__dur">${fmt(dur)}</span>
@@ -1044,7 +1047,7 @@ main,header,footer{position:relative;z-index:1}
   const arrow = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12L12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
   const preview = (k, cls, txt) => { const s = SCRIPTS[k];
     return `<a class="gv ${cls}" href="${s.url}" target="_blank" rel="noopener" style="--t:${Math.round(s.h / 160)}s" aria-label="Leer el guion completo: ${s.title}">
-      <picture><source media="(max-width:600px)" srcset="assets/img/guion-${k}-cel.jpg"><img class="gv__img" src="assets/img/guion-${k}.jpg" alt="" draggable="false"></picture><span class="gv__go">${txt} ${arrow}</span></a>`; };
+      <picture><source media="(max-width:600px)" data-late="assets/img/guion-${k}-cel.jpg"><img class="gv__img" data-late="assets/img/guion-${k}.jpg" alt="" draggable="false"></picture><span class="gv__go">${txt} ${arrow}</span></a>`; };
   document.querySelectorAll('[data-peek]').forEach(el => el.innerHTML = preview(el.dataset.peek, 'gv--peek', 'Leer el guion completo'));
 
   const deck = document.getElementById('deck');
@@ -1052,8 +1055,15 @@ main,header,footer{position:relative;z-index:1}
     <div class="sbox__head"><h3 class="sbox__t">${s.title}<span class="sbox__c">${s.client}</span></h3><span class="sbox__f">${s.fmt}</span></div>
     ${preview(k, '', 'Leer el guion completo')}
     <button class="result__btn" type="button" aria-expanded="false" aria-controls="res-${k}">Ver resultado <i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2"/></svg></i></button>
-    <div class="result" id="res-${k}"><div class="result__in"><div class="result__frame"><video controls playsinline preload="none" poster="${s.result.poster}" data-src="${s.result.src}"${s.result.v ? ' style="max-height:min(72vh,640px)"' : ''}></video></div><span class="result__cap">El video terminado, tal como se publicó.</span></div></div>
+    <div class="result" id="res-${k}"><div class="result__in"><div class="result__frame"><video controls playsinline preload="none" data-late="${s.result.poster}" data-src="${s.result.src}"${s.result.v ? ' style="max-height:min(72vh,640px)"' : ''}></video></div><span class="result__cap">El video terminado, tal como se publicó.</span></div></div>
   </div>`).join('');
+  // pictures further down wait until the hero video has started and buffered, so they never slow it down
+  const late = () => { if (late.done) return; late.done = true;
+    document.querySelectorAll('[data-late]').forEach(el => { if (el.tagName === 'DIV') el.style.setProperty('--img', `url('${el.dataset.late}')`); else el[el.tagName === 'SOURCE' ? 'srcset' : el.tagName === 'VIDEO' ? 'poster' : 'src'] = el.dataset.late; el.removeAttribute('data-late'); }); };
+  { const v = document.querySelector('.hero__reel video'), t0 = performance.now();
+    const wait = () => { const b = v.buffered, ok = b.length && b.end(b.length - 1) >= Math.min(v.duration || 8, 8);
+      if ((ok && v.currentTime > .2) || performance.now() - t0 > 4000) late(); else if (!late.done) setTimeout(wait, 120); };
+    setTimeout(wait, 120); addEventListener('scroll', late, { once: true, passive: true }); }
   // the results start loading when their section gets close, so they play at once
   const warm = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; warm.unobserve(e.target);
     e.target.querySelectorAll('.result video').forEach(v => { v.preload = 'auto'; v.src = v.dataset.src; }); }), { rootMargin: '700px 0px' });
@@ -1119,7 +1129,7 @@ main,header,footer{position:relative;z-index:1}
     const E = LISTS.edit, clip = (k, i, wide) => ({ f: k, t: E[i][8], img: E[i][0] + E[i][1] + '.jpg', wide });
     const V1 = [clip(5, 0), clip(3, 2), clip(4, 4), clip(6, 6), clip(3, 8, 1), clip(5, 10), clip(4, 5, 1), clip(3, 9, 1), clip(6, 1, 1), clip(4, 11, 1)];
     let n = 0; const bar = (cls, a) => a.map(([f, t, w]) => `<div class="nle__c ${t ? cls : 'gap'}${w ? ' xl' : ''}" style="--f:${f};--i:${n++}"><span>${t || ''}</span></div>`).join('');
-    const v1 = V1.map(c => `<div class="nle__c nle__c--v${c.wide ? ' xl' : ''}" style="--f:${c.f};--i:${n++};--img:url('${c.img}')"><span>${c.t}</span><i></i></div>`).join('');
+    const v1 = V1.map(c => `<div class="nle__c nle__c--v${c.wide ? ' xl' : ''}" style="--f:${c.f};--i:${n++}" data-late="${c.img}"><span>${c.t}</span><i></i></div>`).join('');
     const rows = [bar('nle__c--t', [[2, ''], [5, 'Título'], [4, ''], [9, 'Subtítulos'], [3, '', 1], [7, 'Gráfica', 1], [5, '', 1], [6, 'Logo', 1], [2, '']]), v1,
       bar('nle__c--a', [[7, 'Voz'], [2, ''], [9, 'Voz'], [3, '', 1], [11, 'Voz', 1], [2, '', 1], [8, 'Voz', 1]]), bar('nle__c--a nle__c--m', [[14, 'Música'], [20, 'Música', 1], [6, 'Efectos']])];
     document.getElementById('nle').innerHTML = `<div class="nle__in"><div class="nle__heads">${['V2', 'V1', 'A1', 'A2'].map((t, i) => `<b style="--r:${i + 2}"${i === 1 ? ' class="on"' : ''}>${t}</b>`).join('')}</div>
@@ -1167,12 +1177,14 @@ main,header,footer{position:relative;z-index:1}
   const vids = [...document.querySelectorAll('.hero__reel video')];
   const tc = document.getElementById('tc'), vftc = document.getElementById('vf-tc');
   let reelOn = false, heroVisible = true;
+  // the video starts with the page, behind the opening, and shows up only once its frames are really moving
+  { const v = vids[0], reel = v.parentElement; v.muted = v.defaultMuted = true;
+    const show = () => { if (v.currentTime > .08 && !v.paused) v.classList.add('is-on'); else requestAnimationFrame(show); };
+    requestAnimationFrame(show);
+    v.play().catch(e => { if (e.name === 'NotAllowedError') reel.classList.add('is-still'); }); }
   function startReel(){
     if (reelOn) return; reelOn = true;
     const v = vids[0];
-    v.muted = v.defaultMuted = true; v.playsInline = true; v.loop = true; v.src = NEW + v.dataset.src; v.preload = 'auto';
-    v.addEventListener('playing', () => v.classList.add('is-on'), { once: true });
-    v.play().catch(() => {});
     addEventListener('touchstart', () => { if (v.paused && heroVisible) v.play().catch(() => {}); }, { once: true, passive: true });
     const t0 = performance.now();
     const tick = () => { const s = (performance.now() - t0) / 1000;
@@ -1181,7 +1193,7 @@ main,header,footer{position:relative;z-index:1}
       requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }
-  new IntersectionObserver(([e]) => { heroVisible = e.isIntersecting; if (!heroVisible) vids.forEach(v => v.pause()); else vids.find(v => v.classList.contains('is-on'))?.play().catch(()=>{}); })
+  new IntersectionObserver(([e]) => { heroVisible = e.isIntersecting; if (!heroVisible) vids.forEach(v => v.pause()); else vids[0].play().catch(()=>{}); })
     .observe(document.querySelector('.hero'));
 
   // ---- Process: pinned horizontal strip on computers ----
