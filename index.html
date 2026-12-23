@@ -76,7 +76,14 @@ main,header,footer{position:relative;z-index:1}
 /* ---------- Nav ---------- */
 .nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px var(--margin);transition:transform .45s var(--ease-out),background-color .3s}
 .nav.is-hidden{transform:translateY(-110%)}
-.nav.is-solid{background:rgba(6,5,3,.94)}
+/* no black strip: what scrolls under the menu blurs and fades away softly */
+.nav::before{content:"";position:absolute;z-index:-1;inset:0 0 -34px;pointer-events:none;opacity:0;transition:opacity .35s;background:linear-gradient(rgba(11,10,7,.88),rgba(11,10,7,.7) 55%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);-webkit-mask:linear-gradient(#000 62%,transparent);mask:linear-gradient(#000 62%,transparent)}
+.nav.is-solid::before{opacity:1}
+.nav.is-hidden::before{opacity:0}
+.nav a{transition:color .3s,background-color .3s}
+.nav.on-yellow::before{background:linear-gradient(var(--yellow),rgba(255,214,0,.85) 55%,rgba(255,214,0,0))}
+.nav.on-yellow a,.nav.on-yellow .nav__mark i{color:#000}
+.nav.on-yellow>a:last-of-type{background:#000;color:var(--yellow)}
 .nav__mark{font-family:var(--serif);font-size:24px;text-decoration:none;letter-spacing:-.02em}
 .nav__mark i{font-style:italic;color:var(--yellow)}
 .nav__links{display:flex;gap:clamp(14px,2vw,32px);list-style:none;margin:0;padding:0;font-family:var(--sans);font-size:15px;font-weight:600}
@@ -100,20 +107,16 @@ main,header,footer{position:relative;z-index:1}
 .hero__shade{position:absolute;inset:0;background:rgba(20,14,0,.62);
   -webkit-mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),rgba(0,0,0,.35),rgba(0,0,0,.55) 45%,#000 100%);
   mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),rgba(0,0,0,.35),rgba(0,0,0,.55) 45%,#000 100%)}
-.hero__reel::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 15% 75%,rgba(122,93,0,.5),transparent 55%),linear-gradient(to bottom,rgba(0,0,0,.4),transparent 30%,transparent 62%,var(--ground))}
+.hero__reel::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 15% 75%,rgba(122,93,0,.5),transparent 55%),linear-gradient(to bottom,rgba(0,0,0,.4),transparent 30%,transparent 55%,rgba(11,10,7,.72))}
 /* cinema bars close in a little after the opening, like a 2.39 frame */
-.hero__bars::before,.hero__bars::after{content:"";position:absolute;left:0;right:0;height:7vh;background:#000;z-index:1;transform:scaleY(0);transition:transform 1.2s var(--ease-out) 1.1s}
-.hero__bars::before{height:max(7vh,var(--top));top:0;transform-origin:top}
-.hero__bars::after{bottom:0;transform-origin:bottom}
-.is-ready .hero__bars::before,.is-ready .hero__bars::after{transform:none}
 /* viewfinder marks */
-.vf{position:absolute;inset:calc(max(7vh,var(--top)) + 12px) var(--margin) calc(7vh + 18px);pointer-events:none;z-index:2;font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.08em;color:rgba(254,254,254,.85);opacity:0;transition:opacity 1s 1.4s}
+.vf{position:absolute;inset:calc(var(--top) + 4px) var(--margin) 62px;pointer-events:none;z-index:2;font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.08em;color:rgba(254,254,254,.85);opacity:0;transition:opacity 1s 1.4s}
 .is-ready .vf{opacity:1}
 .vf__rec{position:absolute;left:0;top:8px;display:flex;align-items:center;gap:8px}
 .vf__rec i{width:9px;height:9px;border-radius:50%;background:#ff3b2f;animation:blink 1.2s steps(2) infinite}
 .vf__spec{position:absolute;right:0;top:8px;font-variant-numeric:tabular-nums}
 @keyframes blink{50%{opacity:.15}}
-@media (max-width:700px){.vf__spec{display:none}.vf{inset:calc(max(7vh,var(--top)) + 6px) 16px calc(7vh + 12px)}}
+@media (max-width:700px){.vf__spec{display:none}.vf{inset:var(--top) 16px 24px}}
 
 /* the big word: the original "Portfolio", dead centre of the screen */
 .hero__name{position:absolute;left:0;right:0;top:44%;margin:0;display:grid;justify-items:center;text-shadow:0 2px 40px rgba(0,0,0,.45);will-change:transform,opacity}
@@ -352,7 +355,7 @@ main,header,footer{position:relative;z-index:1}
 .rail .clip{flex:0 0 clamp(170px,15vw,240px);scroll-snap-align:start}
 .rail .clip--h{flex-basis:clamp(300px,30vw,460px)}
 .rail .clip__cap{font-size:15px}
-.rail__tag{display:block;margin-bottom:8px;font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.2;color:var(--yellow)}
+.rail__tag{display:block;margin:0 0 8px -.2em;padding-left:.2em;font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.2;color:var(--yellow)}
 .rail__hint{max-width:1480px;margin:0 auto;padding:0 var(--margin);font-family:var(--sans);font-size:14px;color:var(--muted)}
 
 /* ---------- About ---------- */
@@ -385,7 +388,7 @@ main,header,footer{position:relative;z-index:1}
 /* ---------- Contact ---------- */
 .contact{position:relative;padding:clamp(72px,7vw,110px) var(--margin) 40px;overflow:hidden}
 .contact__title{margin:0;font-family:var(--grot);font-weight:900;font-size:clamp(56px,15.2vw,280px);line-height:.85;letter-spacing:-.065em;white-space:nowrap;text-align:center}
-.contact__title .ch{display:inline-block;transform-origin:50% 100%}
+.contact__title .ch{display:inline-block;transform-origin:50% calc(100% - .4em)}
 .contact__lede{margin:22px auto 0;max-width:46ch;text-align:center;font-style:italic;font-size:clamp(19px,1.6vw,26px);line-height:1.35}
 .contact__grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:clamp(32px,7vw,120px);align-items:start;max-width:1280px;margin:clamp(56px,7vw,110px) auto 0}
 .contact__h{margin:0 0 24px;font-weight:500;font-style:italic;font-size:clamp(28px,2.6vw,40px);line-height:1.1;letter-spacing:-.02em}
@@ -466,12 +469,20 @@ main,header,footer{position:relative;z-index:1}
 .js [data-reveal].is-in{opacity:1;transform:none;transition:opacity .9s var(--ease-out),transform 1s var(--ease-out);transition-delay:var(--d,0ms)}
 .js .clip[data-reveal]{transform:translateY(60px) rotate(4deg)}
 .js .clip[data-reveal].is-in{transform:none}
-.js .split .ch{transform:translateY(105%);opacity:0}
+/* iPhone (Safari and Chrome) crops an animated letter at the edge of its own box, and italics stick out of it:
+   every animated letter or word gets spare room (padding) that takes no place in the layout (negative margin). */
+.ch,.wd,.mani__text .w,.story__h>span:first-child,.story__h>i,.story__h>.vs,.hero__title .l{--ink:.4em;padding:var(--ink);margin:calc(var(--ink) * -1)}
+.story__h>.vs{margin-right:calc(var(--ink) * -1 + .03em)}
+.step__n{padding-right:.1em}
+.hero__title .l--t{margin-right:calc(var(--ink) * -1 - .06em)}
+.hero__title .l--olio{margin-right:calc(var(--ink) * -1 + .03em)}
+.hero__title .l--f{--ink:1.1em;margin-right:-1.14em;margin-left:-1.12em}
+.js .split .ch{transform:translateY(.92em);opacity:0}
 .js .split.is-in .ch{transform:none;opacity:1;transition:transform 1s var(--ease-out),opacity .6s;transition-delay:calc(var(--i) * 45ms)}
 .js .contact__title.split .ch{transform:scaleY(.05);opacity:0}
 .js .contact__title.split.is-in .ch{transform:none;opacity:1;transition:transform .9s var(--ease-out),opacity .3s;transition-delay:calc(var(--i) * 55ms)}
-.js .contact__title.split.is-in.is-live .ch{transform:translateY(calc(var(--k,0) * -7%)) scaleY(calc(1 + var(--k,0) * .14));color:color-mix(in srgb,var(--yellow) calc(var(--k,0) * 100%),var(--paper));transition:transform .25s var(--ease-out),color .25s;transition-delay:0s}
-.hero__title .l{opacity:0;transform:translateY(40%);filter:blur(8px)}
+.js .contact__title.split.is-in.is-live .ch{transform:translateY(calc(var(--k,0) * -.06em)) scaleY(calc(1 + var(--k,0) * .14));color:color-mix(in srgb,var(--yellow) calc(var(--k,0) * 100%),var(--paper));transition:transform .25s var(--ease-out),color .25s;transition-delay:0s}
+.hero__title .l{opacity:0;transform:translateY(.34em);filter:blur(8px)}
 .is-ready .hero__title .l{opacity:1;transform:translate(var(--dx,0px),var(--dy,0px));filter:blur(0);transition:opacity .8s var(--ease-out),transform 1s var(--ease-out),filter .8s var(--ease-out);transition-delay:calc(var(--i) * 65ms + 380ms)}
 .is-ready .hero__title .l--f{transform:translate(var(--dx,0px),calc(var(--dy,0px) + .12em))}
 .is-ready .hero__title.is-live .l{transition:transform .45s var(--ease-out);transition-delay:0s}
@@ -485,10 +496,10 @@ main,header,footer{position:relative;z-index:1}
 /* one-column headings: room for the tails of p, y, g above the text */
 @media (max-width:1000px){.shead__title{padding-bottom:.2em}.about__title{margin-bottom:44px}}
 
-/* ---------- Hero on tablets and phones: nothing under the bottom bar, the word never on top of the text ---------- */
-.hero{padding-bottom:max(84px,calc(7vh + 26px))}
+/* ---------- Hero on tablets and phones: the word never on top of the text ---------- */
+.hero{padding-bottom:76px}
 @media (max-width:700px){
-  .hero{padding-top:calc(max(7vh,var(--top)) + 34px)}
+  .hero{padding-top:calc(var(--top) + 34px);padding-bottom:40px}
   .hero__name{position:relative;top:auto;grid-row:1;align-self:center;margin:0;padding:18px 0 14vw}
   .hero__title{transform:none}
   .hero__foot{gap:18px}
@@ -503,8 +514,8 @@ main,header,footer{position:relative;z-index:1}
 
 /* ---------- Motion graphics ---------- */
 /* the yellow f is written, not faded in */
-.js .hero__title .l--f{filter:none;opacity:1;transform:translateY(.12em);clip-path:inset(-1.1em -1em 1.1em -1em)}
-.js.is-ready .hero__title .l--f{clip-path:inset(-1.1em -1em -1.1em -1em);transform:translate(var(--dx,0px),calc(var(--dy,0px) + .12em));transition:clip-path 1.1s var(--ease-io) .5s,transform .45s var(--ease-out)}
+.js .hero__title .l--f{filter:none;opacity:1;transform:translateY(.12em);clip-path:inset(0 0 100% 0)}
+.js.is-ready .hero__title .l--f{clip-path:inset(0);transform:translate(var(--dx,0px),calc(var(--dy,0px) + .12em));transition:clip-path 1.1s var(--ease-io) .5s,transform .45s var(--ease-out)}
 /* manifesto: written, filmed, edited */
 .m{position:relative;display:inline-block;white-space:nowrap}
 .m svg{position:absolute;left:-1%;top:88%;width:102%;height:.22em;overflow:visible;fill:none;stroke:var(--yellow);stroke-width:3;stroke-linecap:round;pointer-events:none}
@@ -520,7 +531,7 @@ main,header,footer{position:relative;z-index:1}
 .fx .m--edit .w:last-child{transform:translateY(.16em)}
 .fx .m--edit.is-on .w:last-child{transform:none;transition:transform .5s var(--ease-out) .75s,color .5s}
 /* project titles rise word by word */
-.js [data-words] .wd{display:inline-block;opacity:0;transform:translateY(55%) rotate(3deg);transform-origin:0 100%}
+.js [data-words] .wd{display:inline-block;opacity:0;transform:translateY(.6em) rotate(3deg);transform-origin:.4em calc(100% - .4em)}
 .js [data-words].is-in .wd{opacity:1;transform:none;transition:transform 1s var(--ease-out),opacity .6s;transition-delay:calc(var(--i) * 70ms)}
 /* videos and scripts open like the shutter of the intro */
 .js .clip--big[data-reveal]{opacity:1;transform:none}
@@ -651,7 +662,6 @@ main,header,footer{position:relative;z-index:1}
       <video muted playsinline loop preload="none" data-src="hero-maldicion.mp4"></video>
       <div class="hero__shade"></div>
     </div>
-    <div class="hero__bars" aria-hidden="true"></div>
     <div class="vf" aria-hidden="true">
       <span class="vf__rec"><i></i><span id="vf-tc">REC 00:00:00</span></span>
       <span class="vf__spec">4K · 24 FPS · F/1.8 · ISO 800</span>
@@ -1206,6 +1216,7 @@ main,header,footer{position:relative;z-index:1}
   tl.addEventListener('click', e => { if (e.detail) e.preventDefault(); });
 
   // ---- Per-frame loop ----
+  const aboutSec = document.getElementById('sobre');
   const hero = document.querySelector('.hero'), shade = document.querySelector('.hero__shade'), name = document.querySelector('.hero__name');
   const portrait = document.getElementById('portrait'), mq = document.getElementById('marquee'), nav = document.getElementById('nav');
   const lights = [...document.querySelectorAll('.shead__title')].map(el => ({ el, chs: [...el.querySelectorAll('.ch')], n: -1 }));
@@ -1256,6 +1267,7 @@ main,header,footer{position:relative;z-index:1}
     }
     if (Math.abs(dy) > 2) nav.classList.toggle('is-hidden', dy > 0 && y > 200);
     nav.classList.toggle('is-solid', y > 12);
+    { const r = aboutSec.getBoundingClientRect(); nav.classList.toggle('on-yellow', r.top < 44 && r.bottom > 44); }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
