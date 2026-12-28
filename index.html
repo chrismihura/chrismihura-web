@@ -336,14 +336,14 @@ main,header,footer{position:relative;z-index:1}
 .more{padding-top:clamp(80px,8.5vw,136px)}
 .work{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,72px);align-items:center;max-width:1480px;margin:0 auto;padding:0 var(--margin)}
 .work + .work{margin-top:clamp(64px,6.5vw,110px)}
-.work--flip .work__media{order:2}
+.work--flip{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.work--flip .work__media{order:2}
 .work__media{min-width:0}
 .work__media .clip__btn{padding:clamp(8px,.8vw,12px)}
 .work__kind{margin:0;font-family:var(--serif);font-style:italic;font-size:clamp(20px,1.5vw,25px);line-height:1.2;color:var(--yellow)}
 .work__title{margin:10px 0 0;text-wrap:balance;font-weight:700;font-size:clamp(42px,4.4vw,78px);line-height:.92;letter-spacing:-.045em}
 .work__title i{font-weight:400}
 .work__p{margin:16px 0 0}
-@media (max-width:900px){.work{grid-template-columns:1fr}.work--flip .work__media{order:0}}
+@media (max-width:900px){.work,.work--flip{grid-template-columns:1fr}.work--flip .work__media{order:0}}
 .touch .clip.is-previewing .clip__btn{background:var(--yellow);transform:rotate(0deg) scale(1.03)}
 .touch .clip.is-previewing .clip__cap{color:var(--yellow)}
 
@@ -497,7 +497,8 @@ main,header,footer{position:relative;z-index:1}
 @media (max-width:760px){.about__title{margin-bottom:26px}}
 
 /* one-column headings: room for the tails of p, y, g above the text */
-@media (max-width:1000px){.shead__title{padding-bottom:.2em}.about__title{margin-bottom:44px}}
+@media (max-width:1200px){.shead__title{padding-bottom:.2em}}
+@media (max-width:1000px){.about__title{margin-bottom:44px}}
 
 /* ---------- Hero on tablets and phones: the word never on top of the text ---------- */
 .hero{padding-bottom:76px}
@@ -815,19 +816,9 @@ main,header,footer{position:relative;z-index:1}
       <p class="shead__lede" data-reveal>Otros trabajos donde la idea, el rodaje y la edición van en la misma dirección.</p>
     </div>
     <article class="work">
-      <div class="work__media" data-list="teaser"></div>
-      <div>
-        <p class="work__kind" data-reveal>Teaser de apertura · Restaurante</p>
-        <h3 class="work__title" data-words>Una esquina, <i>una pregunta</i></h3>
-        <p class="work__p" data-reveal>Antes de abrir, una cámara fija mira la esquina del local en obra. Los vecinos pasan, miran y se preguntan qué va a ser. La respuesta llega recién en el último segundo.</p>
-        <div class="feat__roles" data-reveal><b>Guion</b><b>Grabación</b><b>Color</b><b>Edición</b></div>
-        <div class="peek-slot" data-peek="teaser" data-reveal></div>
-      </div>
-    </article>
-    <article class="work work--flip">
       <div class="work__media" data-list="living"></div>
       <div>
-        <p class="work__kind" data-reveal>Videoclip · Ramiro Gómez · <i>Ordená mi cuarto</i></p>
+        <p class="work__kind" data-reveal>Videoclip · Ramiro Gómez · <i>Ordené mi cuarto</i></p>
         <h3 class="work__title" data-words>Un living en el <i>medio de la nada</i></h3>
         <p class="work__p" data-reveal>Las canciones salían en cuatro días y no había nada planeado. Salí a caminar y me crucé con una idea: un living entero, con sillones, veladores y alfombra, en el medio del campo.</p>
         <div class="set" data-reveal>
@@ -844,6 +835,16 @@ main,header,footer{position:relative;z-index:1}
           <div class="work__stat"><b><span data-count="72" data-ms="2400">72</span> h</b><span>De la idea al videoclip terminado</span></div>
         </div>
         <div class="feat__roles" data-reveal><b>Idea</b><b>Dirección</b><b>Cámara</b><b>Edición</b></div>
+      </div>
+    </article>
+    <article class="work work--flip">
+      <div class="work__media" data-list="teaser"></div>
+      <div>
+        <p class="work__kind" data-reveal>Teaser de apertura · Restaurante</p>
+        <h3 class="work__title" data-words>Una esquina, <i>una pregunta</i></h3>
+        <p class="work__p" data-reveal>Antes de abrir, una cámara fija mira la esquina del local en obra. Los vecinos pasan, miran y se preguntan qué va a ser.</p>
+        <div class="feat__roles" data-reveal><b>Guion</b><b>Grabación</b><b>Color</b><b>Edición</b></div>
+        <div class="peek-slot" data-peek="teaser" data-reveal></div>
       </div>
     </article>
   </section>
@@ -982,7 +983,7 @@ main,header,footer{position:relative;z-index:1}
       [OLD, 'teaser-apertura-portada', 'teaser-apertura', 58.7, 'Teaser de apertura — restaurante', 'h', '1036/720', null],
     ],
     living: [
-      [NEW, 'ordena-mi-cuarto-portada', 'ordena-mi-cuarto', 113.4, 'Ramiro Gómez — <i>Ordená mi cuarto</i> (videoclip)', 'h', '16/9', null],
+      [NEW, 'ordena-mi-cuarto-portada', 'ordena-mi-cuarto', 113.4, 'Ramiro Gómez — <i>Ordené mi cuarto</i> (videoclip)', 'h', '16/9', null],
     ],
     edit: [
       [OLD,'2886122445156cf371a2e98ba645d687','3884012bfdb809b6ba52c65c9b65ba81',34.0,'Contenido con The La Planta','','',null,'Music'],
