@@ -782,7 +782,7 @@ Devolvé SOLO un objeto JSON válido, sin texto antes ni después, con esta form
 Reglas:
 1. Primero leé todo: la idea, los títulos y los borradores. Entendé qué pasa, dónde pasa y quién habla. Recién después armá las tomas.
 2. Una toma es un plano de cámara continuo. Si cambia el encuadre, la posición de la cámara o el lugar, es otra toma. Respetá el orden del borrador.
-3. "video": qué se ve (acciones, gente, objetos, lugar), en frases cortas y claras. Podés pasar a "video" lo que dicen las acotaciones (ej.: "(se miran)" → "Se miran."), pero no inventes acciones nuevas. Los diálogos NUNCA van en "video".
+3. "video": qué se ve (acciones, gente, objetos, lugar), con las palabras del autor. No resumas ni saltees nada: cada frase del borrador tiene que quedar en alguna toma, también las que hablan de la cámara, del ritmo o de todo el video (ej.: "La cámara no se mueve nunca") y las resaltadas entre *asteriscos*. Podés pasar a "video" lo que dicen las acotaciones (ej.: "(se miran)" → "Se miran."), pero no inventes acciones nuevas. Los diálogos NUNCA van en "video".
 4. "audio": qué se escucha, una cosa por línea (separadas con \\n):
    - Diálogo: "Nombre: lo que dice", sin comillas. El autor escribe los diálogos de muchas formas y todas son diálogo: "Juan: Hola", "Juan- Hola", "Juan - “Hola”", "Juan — Hola", "Juan dice: hola", o la frase entre comillas después del nombre.
    - Cómo lo dice o qué hace mientras habla, entre paréntesis: "Juan: (mirando al frente) Hola".
@@ -811,10 +811,10 @@ Reglas:
    - "lugar": dónde se graba, deducido de lo que cuenta el guion (ej.: si charlan sentados en un banco de plaza, "Plaza, banco"). Nunca pongas solo "Interior" o "Exterior": eso va en "ie". Si la escena sigue a la anterior o no dice dónde pasa, es el mismo lugar que la escena anterior. Dejalo vacío solo si no hay ninguna pista.
    - "ie" y "dn": deducilos si hay pistas (una plaza es EXT; una fiesta a la noche es NOCHE). Si no, "".
    - Nunca copies nombres ni lugares de los ejemplos de estas reglas.
-12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula.
-13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿es una cámara normal o un ojo de pez (como una cámara de timbre o una mirilla)? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Leé la Imagen palabra por palabra: cuántas personas hay, si son nenes o grandes, cómo están (paradas, sentadas en una silla o en el piso), qué tienen en la mano, y todo lo que pide que NO esté ("sin sillas", "sin edificios" → van en "sin" y no los pongas en "cosas"). Si la escena es una pantalla en negro, un texto o un logo armado en edición, o la Imagen dice "sin imagen", no lleva dibujo: "nada": true. Si la Imagen o el texto piden la misma imagen que otra escena (ej.: "igual a la escena 1"), poné en "igual" ese número; si no, "igual": 0. Valores:
+12. "necesitamos": solo lo NUEVO que hace falta para grabar y no está en la lista actual: personas (actores o roles, con su nombre si lo tiene), lugares, objetos y vestuario. Revisá escena por escena: cada lugar distinto donde se graba (una plaza, una casa, un local, una fiesta, la marca del cliente…) va en "lugares", uno por lugar, salvo que ya esté en la lista actual; no te saltees ninguno. Solo lo que el guion nombra o hace falta sí o sí (un objeto que aparece, el lugar donde pasa); si el guion no dice nada de ropa, "vestuario" va vacío. Frases cortas con mayúscula. En "personas" no repitas a nadie con otro nombre: si la lista dice "Hijo y madre", no agregues "Mamá"; si dice "2 amigas" y en los diálogos figuran como "Actriz 1" y "Actriz 2", ya están.
+13. "boceto": un dibujo simple de lo que ve la cámara en el plano principal de la escena (el primero, o el que mejor la cuenta), para que el cliente la entienda de un vistazo. Analizá la escena ANTES de armarlo: ¿dónde están? ¿quiénes se ven y qué hacen? ¿dónde está la cámara? ¿qué tan cerca? ¿es una cámara normal o un ojo de pez (como una cámara de timbre o una mirilla)? ¿quién está en foco y quién queda adelante, desenfocado? Respetá SIEMPRE lo que dicen el plano, el título de la escena y la "Imagen" que escribió el autor: si hay una Imagen, manda (ej.: "dos chicos sentados en un banco de plaza"). Leé la Imagen palabra por palabra: cuántas personas hay, si son nenes o grandes, cómo están (paradas, sentadas en una silla o en el piso), qué tienen en la mano, y todo lo que pide que NO esté ("sin sillas", "sin edificios" → van en "sin" y no los pongas en "cosas"). Si la escena es una pantalla en negro, un texto o un logo armado en edición, o la Imagen dice "sin imagen", no lleva dibujo: "nada": true. "igual" es solo para cuando el autor escribió que el dibujo es el mismo que el de otra escena (ej.: "igual a la escena 1"): ahí va ese número. En todos los demás casos, "igual": 0 y el boceto completo de esa escena. Que dos escenas tengan la misma cámara, el mismo plano o el mismo lugar NO las hace iguales: si cambian las personas o lo que hacen, cambia el dibujo. Valores:
 ${BK_VALORES}
-14. Antes de responder, revisá: ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"? ¿cada "boceto" tiene sentido con su escena y coincide con su plano: desde dónde está la cámara, qué tan cerca y quién está en foco?
+14. Antes de responder, revisá: ¿está cada frase y cada diálogo del borrador, sin que falte ninguno? ¿toda toma tiene plano? ¿quedó algún diálogo en "video"? ¿corregiste las tildes y los signos ¿ ¡? ¿toda toma tiene "seg"? ¿cada "boceto" muestra a las personas de SU escena, tiene sentido con ella y coincide con su plano: desde dónde está la cámara, qué tan cerca y quién está en foco?
 
 Datos del guion:
 Tipo de video: ${g.tipo}. Formato: ${g.formato} (${FMT_WORD[g.formato]}). Cliente: ${g.cliente || '—'}. Título: ${g.titulo || '—'}.
@@ -939,6 +939,168 @@ function marcas(e){
     t[f] = s;
   }));
 }
+/* Nada de lo que escribiste se pierde: cada frase y cada diálogo del borrador tiene que estar en las tomas.
+   Lo que el organizador se salteó vuelve a su lugar, con tus palabras. */
+const svN = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const SV_NO = new Set('para como esta este esto estos estas esos esas desde hasta pero entre cuando donde sobre mientras hacia unos unas ellos ellas luego despues entonces tambien porque que con los las del una por sus'.split(' '));
+const SV_CAM = /^(camara|plano|planos|toma|primer|primerisimo|medio|amplio|general|entero|abierto|cerrado|detalle|tripode|gimbal|slider|dron|drone|fija|fijo|paneo|tilt|travelling|traveling|seguimiento|zoom|orbital|foco|normal|picado|contrapicado|cenital|subjetiva|hombro|frente|perfil|grafica|logo|mism[oa]s?|escena)$/;
+const svW = s => svN(s).split(' ').filter(w => w.length > 2 && !SV_NO.has(w));
+// La misma palabra aunque cambie el final: "camina" y "caminando"
+function svIgual(a, b){
+  if (a === b) return true;
+  const m = Math.min(a.length, b.length); if (m < 4) return false;
+  let i = 0; while (i < m && a[i] === b[i]) i++;
+  return i >= Math.max(4, m - 2);
+}
+const svCubre = (W, H) => W.length ? W.filter(w => H.some(h => svIgual(w, h))).length / W.length : 1;
+// Un renglón en oraciones, sin cortar adentro de (…), […] ni *…*
+function svFrases(l){
+  const out = []; let b = '', d = 0, as = false;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i]; b += c;
+    if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d = Math.max(0, d - 1); else if (c === '*') as = !as;
+    if (!d && !as && /[.!?…*\])]/.test(c) && /[.!?…]["”*\])]*$/.test(b) && /^\s+\S/.test(l.slice(i + 1))) { out.push(b.trim()); b = ''; }
+  }
+  if (b.trim()) out.push(b.trim());
+  return out;
+}
+function salvarFrases(g, e, tomas, x){
+  if (!tomas.length) return tomas;
+  const limpio = s => s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ');
+  const T = tomas.map(t => ({t, V: String(t.video || '').split('\n').filter(l => l.trim()).map(l => ({f: svFrases(l)})), A: String(t.audio || '').split('\n').filter(l => l.trim()).map(l => {
+    const p = parseLine(l); return {l, who: svN(p.who), b: svN(limpio(p.body || l))};
+  })}));
+  const extra = svW([x && x.titulo, x && x.lugar, e.titulo, e.lugar].filter(Boolean).join(' '));
+  // Lo que se ve (y lo que quedó entre paréntesis o en pantalla). Lo que alguien dice no cuenta: puede nombrar lo mismo
+  const P = T.map(o => svW([...o.V.flatMap(v => v.f), ...o.A.flatMap(a => /^(texto|placa|cartel|nota)/i.test(a.l) ? [a.l] : a.l.match(/\([^)]*\)|\[[^\]]*\]/g) || [])].join(' ')));
+  // Lo que dicen el plano y el lugar solo cuenta para las frases cortas o de cámara ("Plano amplio del banco")
+  const Q = T.map((o, i) => { const p = byId(g.planos, o.t.plano); return P[i].concat(extra, p ? svW([p.det, p.lugar, ...Object.values(planoTxt(p))].join(' ')) : []); });
+  const PA = T.map(o => svW(o.A.map(a => a.l).join(' '))), PV = T.map(o => svW(o.V.flatMap(v => v.f).join(' ')));
+  // Dónde quedó una frase: en una toma, o partida entre dos seguidas
+  const donde = (W, min, H = W.length <= 2 ? Q : P) => {
+    let best = -1, v = 0;
+    H.forEach((h, i) => { const c = svCubre(W, h); if (c > v) { v = c; best = i; } });
+    if (v >= min) return best;
+    for (let i = 0; i + 1 < H.length; i++) if (svCubre(W, H[i].concat(H[i + 1])) >= min) return i + 1;
+    return -1;
+  };
+  // Lo que escribiste, en orden
+  const U = [], usada = new Set();
+  const accion = (f, pegada, sigue) => {
+    const W = svW(f), fuerte = f.includes('*');
+    if (!W.length) return;
+    const cam = !fuerte && !/^\[/.test(f) && (!!camara(f) || /\bmism[oa]s? (camara|plano|encuadre|toma|posicion)\b/.test(svN(f)));
+    const W2 = cam ? W.filter(w => !SV_CAM.test(w)) : W;
+    if (!W2.length) return;   // solo dice cómo va la cámara: eso ya está en el plano
+    U.push({k: 'v', f, W: W2, i: donde(W2, fuerte ? .75 : W2.length > 3 ? .6 : cam ? .5 : 1), pegada, sigue, c: cam ? 1 : Math.max(...P.map((h, i) => svCubre(W2, h.concat(P[i + 1] || []))))});
+  };
+  String(e.borrador || '').split('\n').forEach(raw => {
+    const l = raw.trim().replace(/^(plano|primer(?:[ií]simo)? plano)\b[^:\n]*:\s*/i, '');
+    if (!l || /^transici[oó]n\s*:/i.test(l)) return;
+    const p = parseLine(l);
+    if (!['dlg', 'vo', 'q', 'tag'].includes(p.k)) {
+      if (pick(KW.trans, l) && l.length < 40) return;   // "Corte a negro": va en la transición o en la gráfica
+      svFrases(l).forEach((f, n, all) => accion(f, n > 0, n < all.length - 1)); return;
+    }
+    const b = svN(limpio(p.body)), who = svN(p.who);
+    if (!b) { if (svN(p.body)) accion(p.body, false); return; }
+    let hit = null, hi = -1, v = 0;
+    T.forEach((o, i) => o.A.forEach(a => {
+      if (usada.has(a)) return;
+      const c = 1 - ortoLev(b, a.b) / Math.max(b.length, a.b.length, 1);
+      if (c > v + .001) { v = c; hit = a; hi = i; }
+    }));
+    if (v >= .7) {
+      usada.add(hit);
+      // Cómo lo dice, si se perdió: "Juan: (mirando al frente) Hola"
+      const ac = p.k !== 'tag' && (p.body.match(/\([^)]*\)/) || [])[0];
+      if (ac && svW(ac).length && !/\(/.test(hit.l) && donde(svW(ac), .5) < 0) hit.l = hit.l.replace(/^([^:]{1,34}:\s*)/, `$1${ac} `);
+      U.push({k: 'a', a: hit, i: hi});
+    } else {
+      // Unida con otra línea de la misma persona, o partida en varias
+      let i = T.findIndex(o => o.A.some(a => (!who || a.who === who) && ` ${a.b} `.includes(` ${b} `))), W = svW(b);
+      if (i < 0 && W.length >= 3) { i = donde(W, .8, PA); if (i >= 0 && svCubre(svW(who), PA[i].concat(PA[i - 1] || [])) < 1) i = -1; }
+      // "Desde arriba: en la mesa, el mate…" parece un diálogo pero es lo que se ve
+      const D = svW(who);
+      if (i < 0 && D.length && W.length >= 2) { const h = donde(D.concat(W), .8, PV); if (h >= 0 && svCubre(D, PV[h].concat(PV[h - 1] || [])) === 1) { U.push({k: 'v', f: l, W: D.concat(W), i: h}); return; } }
+      U.push({k: 'a', l: dashLine(l), i});
+    }
+  });
+  // Si quedó una versión recortada de la misma frase, se cambia por la tuya
+  const recorte = (u, min) => {
+    for (const [i, q] of T.entries()) for (const v of q.V) for (let m = 0; m < v.f.length; m++) {
+      const R = svW(v.f[m]);
+      if (R.length >= 2 && svCubre(R, u.W) >= min && !U.some(y => y !== u && y.k === 'v' && y.i === i && svCubre(R, y.W) >= .7)) { v.f[m] = u.f; u.i = i; u.v = v; return true; }
+    }
+    return false;
+  };
+  U.forEach((u, n) => {
+    if (u.i >= 0) { if (u.k === 'v' && u.c < .9) recorte(u, 1); return; }
+    const ant = U.slice(0, n).reverse().find(q => q.i >= 0), sig = U.slice(n + 1).find(q => q.i >= 0);
+    const j = ant ? ant.i : sig ? sig.i : 0, o = T[j];
+    if (u.k === 'a') {
+      const p = parseLine(u.l), a = {l: u.l, who: svN(p.who), b: svN(p.body)};
+      const at = ant && ant.a ? o.A.indexOf(ant.a) + 1 : ant && ant.k === 'v' ? 0 : sig && sig.a ? T[sig.i].A.indexOf(sig.a) : o.A.length;
+      o.A.splice(at, 0, a); u.a = a; u.i = j;
+      if (o.t.est) o.t.est = Math.round((o.t.est + localSecs({video: '', audio: u.l})) * 2) / 2;
+      return;
+    }
+    if (recorte(u, .7)) return;
+    if (ant && ant.k === 'v') {
+      if (u.pegada && ant.v && T[j].V.includes(ant.v)) { const at = ant.v.f.indexOf(ant.f); ant.v.f.splice(at < 0 ? ant.v.f.length : at + 1, 0, u.f); u.v = ant.v; }
+      else if (u.pegada && o.V.length) { u.v = o.V[o.V.length - 1]; u.v.f.push(u.f); }
+      else o.V.push(u.v = {f: [u.f]});
+      u.i = j;
+    } else if (ant && sig && sig.i > j) { T[sig.i].V.unshift(u.v = {f: [u.f]}); u.i = sig.i; }
+    else if (ant && !sig) {   // pasa después de lo último que se dice: una toma más, con la misma cámara
+      const nt = {t: mkToma(o.t.plano, '', ''), V: [u.v = {f: [u.f]}], A: []};
+      nt.t.trans = o.t.trans; o.t.trans = 'corte'; T.splice(j + 1, 0, nt); u.i = j + 1;
+    } else if (ant) { o.V.push(u.v = {f: [u.f]}); u.i = j; }
+    else {
+      if (u.sigue && o.V.length) { u.v = o.V[0]; u.v.f.unshift(u.f); } else o.V.unshift(u.v = {f: [u.f]});
+      u.i = j;
+    }
+  });
+  return T.map(o => { o.t.video = o.V.map(v => v.f.join(' ')).join('\n'); o.t.audio = o.A.map(a => a.l).join('\n'); return o.t; });
+}
+/* Las personas que hacen falta, sin repetir: "Mamá" es la madre de "Hijo y madre", y "Actriz 1" y
+   "Actriz 2" son las "2 amigas" que ya estaban anotadas. */
+const PER_N = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6};
+const PER_SIN = [['madre', /^(mama|mami|ma|madre|mamita)$/, 'f'], ['padre', /^(papa|papi|pa|padre)$/, 'm'], ['hijo', /^(hijo|nene|nino|hijito|nenito)$/, 'm'], ['hija', /^(hija|nena|nina|hijita)$/, 'f'],
+  ['hombre', /^(hombre|senor|tipo)$/, 'm'], ['mujer', /^(mujer|senora)$/, 'f'], ['dueno', /^(dueno|propietario)$/, 'm'], ['duena', /^(duena|propietaria)$/, 'f'], ['actor', /^actor$/, 'm'], ['actriz', /^actri[zc]$/, 'f']];
+const PER_ABIERTO = /^(actor|actriz|persona|extra|interprete)$/;   // un papel sin definir: puede ser cualquiera de los anotados
+function perCabezas(txt){
+  const out = [];
+  String(txt || '').replace(/\[[^\]]*\]/g, ' ').split(/,|;|\/|\s+y\s+|\s+e\s+|\s+con\s+(?=su\b|sus\b|un\b|una\b)/i).forEach(par => {
+    const tk = par.split(/[(:]|\s[-–—]\s/), aka = svN(tk.slice(1).join(' ')).split(' ').filter(w => w.length > 2);
+    let w = svN(tk[0]).split(' ').filter(Boolean), n = 1, num1 = '';
+    while (w.length > 1 && /^(\d+|un|una|uno|dos|tres|cuatro|cinco|seis|el|la|los|las|su|sus)$/.test(w[0])) { const c = w.shift(); if (PER_N[c] || +c) n = PER_N[c] || Math.min(12, +c); }
+    if (w.length > 1 && /^\d+$/.test(w[w.length - 1])) num1 = w.pop();
+    const corte = w.findIndex(q => /^(de|del|que|con|en|para)$/.test(q)); if (corte > 0) w = w.slice(0, corte);
+    if (!w.length) return;
+    let k = w[0];
+    if (n > 1 || /(?:es|as|os)$/.test(k) && GENERICO.test(k)) k = /triz?ces$|trices$/.test(k) ? 'actriz' : /[lrd]es$/.test(k) && !/^(padre|madre|hombre)s$/.test(k) ? k.slice(0, -2) : k.replace(/s$/, '');
+    const s = PER_SIN.find(([, re]) => re.test(k));
+    const base = s ? s[0] : w.length > 1 ? [k, ...w.slice(1)].join(' ') : k;
+    for (let i = 0; i < n; i++) out.push({k: base, num: num1, aka, g: s ? s[2] : /a$/.test(k) ? 'f' : /o$/.test(k) ? 'm' : '', de: null});
+  });
+  return out;
+}
+// De estas personas, cuáles todavía no están en la lista
+function perNuevas(lista, cand){
+  const H = lista.flatMap(perCabezas), vistas = new Map(), out = [];
+  const C = cand.map(t => ({t, c: perCabezas(t)}));
+  const id = c => c.k + '|' + c.num;
+  const tomar = (c, ok) => { if (vistas.has(id(c))) return true; const h = H.find(q => !q.de && ok(q)); if (!h) return false; h.de = id(c); vistas.set(id(c), 1); return true; };
+  // Primero las que coinciden por el nombre; después los papeles sin definir ocupan un lugar libre
+  C.forEach(({c}) => c.forEach(q => { q.ok = tomar(q, h => (h.k === q.k || ` ${h.k} `.includes(` ${q.k} `) || ` ${q.k} `.includes(` ${h.k} `)) && (!h.num || !q.num || h.num === q.num) || h.aka.includes(q.k) || q.aka.includes(h.k)); }));
+  C.forEach(({c}) => c.forEach(q => { if (!q.ok) q.ok = tomar(q, h => (PER_ABIERTO.test(q.k) || PER_ABIERTO.test(h.k)) && (!q.g || !h.g || q.g === h.g || h.k === 'persona' || q.k === 'persona' || h.k === 'actor' && !GENERICO.test(q.k))); }));
+  C.forEach(({t, c}) => {
+    if (!c.length || c.every(q => q.ok || vistas.has(id(q)))) return;
+    c.forEach(q => vistas.set(id(q), 1)); out.push(t);
+  });
+  return out;
+}
 function applyOrg(g, list, res){
   const ok = (arr, v) => arr.some(x => x.id === v) ? v : '';
   const L = letters(g), byLetter = new Map([...L].map(([id, l]) => [l, id]));
@@ -990,7 +1152,7 @@ function applyOrg(g, list, res){
     }).filter(t => t.video || t.audio || t.plano);
     if (!tomas.length) return;
     tomas.forEach(t => { if (!t.plano) t.plano = planoAuto(t.video) || planoAuto(camEscena(e)); });
-    e.tomas = tomas; marcas(e);
+    e.tomas = salvarFrases(g, e, tomas, x); marcas(e);
     const nuevoT = cap(str(x.titulo)).slice(0, 80), viejo = e.titulo.trim();
     if (nuevoT && !viejo) e.titulo = nuevoT;
     else if (nuevoT && (normTxt(viejo) === normTxt(nuevoT) || ortoParecido(viejo, nuevoT))) e.titulo = nuevoT;   // el mismo nombre, con la ortografía corregida
@@ -1001,7 +1163,8 @@ function applyOrg(g, list, res){
     if (!e.lugar.trim() && str(x.lugar)) e.lugar = cap(str(x.lugar)).slice(0, 90);
     if (!e.ie && ['INT', 'EXT'].includes(x.ie)) e.ie = x.ie;
     if (!e.dn && ['DÍA', 'NOCHE'].includes(x.dn)) e.dn = x.dn;
-    const nImg = igualNum(e.imagen), nIA = Math.round(num(x.boceto && x.boceto.igual)), ref = g.escenas[(nImg || nIA) - 1];
+    // El mismo dibujo que otra escena, solo si lo escribiste vos: tener la misma cámara no alcanza
+    const nImg = igualNum(e.imagen), nIA = Math.round(num(x.boceto && x.boceto.igual)), ref = g.escenas[(nImg || (nIA && igualEnTexto(e) === nIA ? nIA : 0)) - 1];
     delete e.bkNada;
     if (ref && ref !== e) { e.bkIgual = ref.id; if (nImg) e.bkIgualTxt = 1; else delete e.bkIgualTxt; delete e.boceto; }
     else {
@@ -1015,6 +1178,10 @@ function applyOrg(g, list, res){
   });
   const nec = res.necesitamos && typeof res.necesitamos === 'object' ? res.necesitamos : {};
   NEC.forEach(n => {
+    if (n.id === 'personas') {
+      perNuevas(g.necesitamos.personas.map(it => it.t), (Array.isArray(nec.personas) ? nec.personas : []).map(t => cap(str(t))).filter(Boolean)).forEach(t => g.necesitamos.personas.push({id: uid(), t}));
+      return;
+    }
     const have = g.necesitamos[n.id].map(it => it.t.toLowerCase().replace(/\[[^\]]*\]/g, '').trim());
     (Array.isArray(nec[n.id]) ? nec[n.id] : []).forEach(t => {
       t = cap(str(t)); const low = t.toLowerCase();
@@ -1050,8 +1217,7 @@ function lugaresDe(g, list){
   });
 }
 function personasDe(g){
-  const have = g.necesitamos.personas.map(it => it.t.toLowerCase());
-  return [...speakers(g).values()].map(s => s.name).filter(n => !/^voz en off$/i.test(n) && !have.some(h => h.includes(n.toLowerCase())));
+  return perNuevas(g.necesitamos.personas.map(it => it.t), [...speakers(g).values()].map(s => s.name).filter(n => !/^voz en off$/i.test(n)));
 }
 /* ================= Ortografía =================
    Al organizar se corrige todo lo que escribiste: el título y la idea del guion; en cada escena el nombre, el lugar,
@@ -1234,6 +1400,8 @@ async function organizar(todo){
     try {
       const g2 = clone(g), l2 = list.map(e => byId(g2.escenas, e.id)).filter(Boolean);
       applyOrg(g2, l2, JSON.parse(JSON.stringify(res)));
+      // Si a una escena no le hizo dibujo, se revisa el que sale de lo que escribiste
+      l2.forEach(e => { if (!e.boceto && !e.bkIgual && !e.bkNada) { const b = limpiaBoceto(bocetoAuto(g2, e)); if (b) e.boceto = b; } });
       const fix = await revisarBocetos(g2, l2, models, ctrl.signal);
       (Array.isArray(res.escenas) ? res.escenas : []).forEach(x => { if (x && fix.has(String(x.clave))) x.boceto = fix.get(String(x.clave)); });
     } catch (err) { /* si la revisión falla, quedan los dibujos de la primera vuelta */ }
@@ -1888,6 +2056,15 @@ function igualNum(txt){
   const t = normTxt(txt); if (!t) return 0;
   const m = t.match(/\b(?:igual|mism[oa]s?|idem|identic[oa]|como)\b[^.]{0,30}?\bescena (\d{1,2})\b/) || t.match(/\b(?:igual|mism[oa])\b (?:a|que) (?:la )?(\d{1,2})\b/);
   return m ? +m[1] : 0;
+}
+// Lo mismo, dicho en el texto de la escena ("Igual a la escena 1"). "Misma cámara que la escena 1" habla de la cámara, no del dibujo
+function igualEnTexto(e){
+  for (const l of [e.titulo, ...String(e.borrador || '').split('\n')]) {
+    if (['dlg', 'vo', 'q'].includes(parseLine(l).k)) continue;
+    const n = igualNum(l);
+    if (n && !/\b(camara|plano|encuadre|toma|angulo|lente|luz|lugar|fondo|ropa|vestuario|musica|audio|voz)\b/.test(normTxt(l))) return n;
+  }
+  return 0;
 }
 // Si la "Imagen" de la escena pide la de otra, queda unida a esa escena (aunque después las muevas)
 function igualDeImagen(g, e){

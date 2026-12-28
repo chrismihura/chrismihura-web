@@ -797,9 +797,11 @@ textarea.in2.serif{font-family:var(--serif);font-size:18px;line-height:1.45}
 .share-off:hover{color:var(--warn)}
 
 /* ---------- Presupuestos ---------- */
-.side__modo{margin:20px 4px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.side__modo button{padding:8px 2px;text-align:center;font-size:11.5px;letter-spacing:-.01em}
+.side__modo{margin:20px 4px 0;display:grid;grid-template-columns:repeat(3,auto)}
+.side__modo button{padding:8px 6px;text-align:center;font-size:11.5px;letter-spacing:-.01em}
 .side__modo+.side__new{margin-top:12px}
+/* Ventana angosta: las tres secciones y la casita entran sin pisarse */
+@media screen and (min-width:900px) and (max-width:1180px){.side__modo{margin:20px 0 0}.side__modo button{padding:8px 4px;font-size:11px}.side__brand{gap:6px}.side__home .wm{font-size:21px}}
 .welcome--in{min-height:100vh;min-height:100dvh}
 
 /* Armar */
